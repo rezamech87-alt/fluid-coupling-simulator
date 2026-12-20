@@ -421,5 +421,33 @@ export function createOilFlow({ couplingRoot, M, CAP, oilMesh, fusePlugSpin, see
     spray.material.uniforms.uScale.value = px;
   }
 
-  return { group, sceneSpray, state, update, markers, setScale, resetSpray };
+  /**
+   * Nudge the stage labels sideways so the UI panels (HUD, control panel, legend, plug inset) never cover them.
+   * Call after the label renderer has placed them. Uses the CSS `translate` property, which the label
+   * renderer's inline `transform` does not overwrite.
+   */
+  function keepMarkersClear(obstacles) {
+    const blocks = [];
+    for (const ob of obstacles) {
+      const b = ob?.getBoundingClientRect();
+      if (b && b.width > 0 && b.height > 0) blocks.push(b);
+    }
+    const mid = window.innerWidth / 2, gap = 6;
+    for (const m of markers) {
+      const el = m.element;
+      const old = el._dx || 0;
+      if (!m.visible || !el.isConnected || el.style.display === 'none') continue;
+      const r = el.getBoundingClientRect();
+      const left = r.left - old, right = r.right - old;
+      let dx = 0;
+      for (const b of blocks) {
+        if (r.bottom <= b.top || r.top >= b.bottom) continue;
+        if (b.left + b.width / 2 < mid) dx = Math.max(dx, b.right + gap - left); // panel on the left → push right
+        else dx = Math.min(dx, b.left - gap - right); // panel on the right → push left
+      }
+      if (Math.abs(dx - old) > 0.5) { el._dx = dx; el.style.translate = dx ? `${dx.toFixed(1)}px 0` : ''; }
+    }
+  }
+
+  return { group, sceneSpray, state, update, markers, setScale, resetSpray, keepMarkersClear };
 }

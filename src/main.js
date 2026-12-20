@@ -129,6 +129,7 @@ window.addEventListener('keydown', (e) => {
 // ───────────── frame step (shared by the realtime loop and the deterministic capture) ─────────────
 const PUMP_BLADE_OFFSET = THREE.MathUtils.degToRad(3);
 const vis = { thP: 0, thT: 0 };
+const LABEL_OBSTACLES = ['hud', 'panel', 'flowLegend', 'plugInset'].map((id) => document.getElementById(id));
 let uiTimer = 0, chartTimer = 0, frameCount = 0;
 
 function step(dt) {
@@ -157,6 +158,7 @@ function step(dt) {
   if (ui.dashOpen && !CAPTURE && !cine.st.active && chartTimer > 0.1) { chartTimer = 0; charts.draw(); }
 
   stage.render();
+  flow.keepMarkersClear(LABEL_OBSTACLES);
   frameCount++;
   if (frameCount === 2) document.getElementById('loading')?.classList.add('done');
 }

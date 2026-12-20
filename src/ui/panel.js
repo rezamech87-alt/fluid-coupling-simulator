@@ -397,8 +397,10 @@ export function createUI(ctx) {
     else if (r.tripped) key = 'alertTrip';
     else if (sk === 'stall') key = 'alertStall';
     else if (r.temp >= MODEL.warnTemp) key = 'alertHot';
-    if (key !== lastAlertKey) {
-      lastAlertKey = key;
+    // Cache by warning type and language, so a language switch redraws the banner too.
+    const alertCacheKey = `${key}|${getLang()}`;
+    if (alertCacheKey !== lastAlertKey) {
+      lastAlertKey = alertCacheKey;
       alerts.innerHTML = key ? `<div class="alert ${key}">${t(key)}</div>` : '';
     }
     // plug inset (visible when hot or released, or scenario G)
