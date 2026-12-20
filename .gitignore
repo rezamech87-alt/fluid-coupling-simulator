@@ -1,0 +1,7 @@
+node_modules/
+dist/
+exports/
+screenshots/
+docs/
+.claude/
+.DS_Store
