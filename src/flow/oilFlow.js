@@ -422,30 +422,41 @@ export function createOilFlow({ couplingRoot, M, CAP, oilMesh, fusePlugSpin, see
   }
 
   /**
-   * Nudge the stage labels sideways so the UI panels (HUD, control panel, legend, plug inset) never cover them.
-   * Call after the label renderer has placed them. Uses the CSS `translate` property, which the label
-   * renderer's inline `transform` does not overwrite.
+   * Nudge the stage labels so the UI (top bar, HUD, control panel, legend, plug inset, chart dock) never covers them.
+   * Wide bars push a label up or down, side panels push it sideways. Call after the label renderer has placed
+   * them. Uses the CSS `translate` property, which the label renderer's inline `transform` does not overwrite.
    */
   function keepMarkersClear(obstacles) {
-    const blocks = [];
+    const W = window.innerWidth, H = window.innerHeight, gap = 6;
+    const bars = [], sides = [];
     for (const ob of obstacles) {
       const b = ob?.getBoundingClientRect();
-      if (b && b.width > 0 && b.height > 0) blocks.push(b);
+      if (!b || b.width <= 0 || b.height <= 0) continue;
+      (b.width > 0.6 * W ? bars : sides).push(b);
     }
-    const mid = window.innerWidth / 2, gap = 6;
     for (const m of markers) {
       const el = m.element;
-      const old = el._dx || 0;
       if (!m.visible || !el.isConnected || el.style.display === 'none') continue;
+      const oldX = el._dx || 0, oldY = el._dy || 0;
       const r = el.getBoundingClientRect();
-      const left = r.left - old, right = r.right - old;
-      let dx = 0;
-      for (const b of blocks) {
-        if (r.bottom <= b.top || r.top >= b.bottom) continue;
-        if (b.left + b.width / 2 < mid) dx = Math.max(dx, b.right + gap - left); // panel on the left → push right
+      const left = r.left - oldX, right = r.right - oldX;
+      let top = r.top - oldY, bottom = r.bottom - oldY;
+      let dx = 0, dy = 0;
+      for (const b of bars) {
+        if (right <= b.left || left >= b.right || bottom <= b.top || top >= b.bottom) continue;
+        if (b.top + b.height / 2 < H / 2) dy = Math.max(dy, b.bottom + gap - top); // bar at the top → push down
+        else dy = Math.min(dy, b.top - gap - bottom); // bar at the bottom → push up
+      }
+      top += dy; bottom += dy;
+      for (const b of sides) {
+        if (bottom <= b.top || top >= b.bottom) continue;
+        if (b.left + b.width / 2 < W / 2) dx = Math.max(dx, b.right + gap - left); // panel on the left → push right
         else dx = Math.min(dx, b.left - gap - right); // panel on the right → push left
       }
-      if (Math.abs(dx - old) > 0.5) { el._dx = dx; el.style.translate = dx ? `${dx.toFixed(1)}px 0` : ''; }
+      if (Math.abs(dx - oldX) > 0.5 || Math.abs(dy - oldY) > 0.5) {
+        el._dx = dx; el._dy = dy;
+        el.style.translate = dx || dy ? `${dx.toFixed(1)}px ${dy.toFixed(1)}px` : '';
+      }
     }
   }
 

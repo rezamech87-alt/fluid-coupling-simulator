@@ -129,7 +129,7 @@ window.addEventListener('keydown', (e) => {
 // ───────────── frame step (shared by the realtime loop and the deterministic capture) ─────────────
 const PUMP_BLADE_OFFSET = THREE.MathUtils.degToRad(3);
 const vis = { thP: 0, thT: 0 };
-const LABEL_OBSTACLES = ['hud', 'panel', 'flowLegend', 'plugInset'].map((id) => document.getElementById(id));
+const LABEL_OBSTACLES = ['.topbar', '#hud', '#panel', '#flowLegend', '#plugInset', '#dash'].map((s) => document.querySelector(s));
 let uiTimer = 0, chartTimer = 0, frameCount = 0;
 
 function step(dt) {
