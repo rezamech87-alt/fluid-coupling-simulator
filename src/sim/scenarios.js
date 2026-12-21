@@ -31,7 +31,7 @@ export function createScenarios(physics, hooks = {}) {
       events: [[2.0, () => { P.st.blocked = true; }]],
     },
     F: {
-      init() { P.reset(); Object.assign(P.st, { loadPct: 85, J2: 45, fillSet: 0.55, fill: 0.55, nSet: MODEL.n_N }); },
+      init() { P.reset(); Object.assign(P.st, { loadPct: 85, J2: 45, fillSet: 0.75, fill: 0.75, nSet: MODEL.n_N }); },
       events: [[0.6, () => { P.start(); hooks.onStart?.(); }]],
     },
     G: {

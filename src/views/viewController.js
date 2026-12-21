@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { COMPONENTS } from '../model/components.js';
+import { componentsFor } from '../model/components.js';
 import { t, getLang } from '../ui/i18n.js';
 
 /**
@@ -10,14 +10,26 @@ import { t, getLang } from '../ui/i18n.js';
  */
 export const MODES = ['external', 'cutaway', 'transparent', 'exploded', 'flow', 'drivetrain'];
 
+/** Camera per mode, drawn for the FAD. `asp` is the narrowest picture format the shot fits; narrower views step back. */
 const CAM = {
-  external: { pos: [1.22, 0.5, 1.36], target: [0, -0.01, 0] },
-  cutaway: { pos: [0.78, 0.74, 1.16], target: [-0.02, 0.02, 0.02] },
-  transparent: { pos: [1.25, 0.45, 1.3], target: [0, 0, 0] },
-  exploded: { pos: [0.55, 0.62, 2.05], target: [0.03, 0.0, 0] },
-  flow: { pos: [0.44, 0.6, 0.86], target: [-0.06, 0.08, 0.07] },
-  drivetrain: { pos: [3.3, 2.0, 3.7], target: [-0.6, -0.15, -0.45] },
+  external: { pos: [0.98, 0.42, 1.12], target: [0, -0.01, 0], asp: 1.25 },
+  cutaway: { pos: [0.66, 0.62, 1.0], target: [-0.02, 0.01, 0.02], asp: 1.25 },
+  transparent: { pos: [1.0, 0.38, 1.06], target: [0, 0, 0], asp: 1.25 },
+  exploded: { pos: [0.55, 0.62, 2.05], target: [0.03, 0.0, 0], asp: 1.6 },
+  flow: { pos: [0.4, 0.55, 0.8], target: [-0.05, 0.08, 0.07], asp: 1.45 },
+  drivetrain: { pos: [3.3, 2.0, 3.7], target: [-0.6, -0.15, -0.45], asp: 1.4 },
 };
+/**
+ * FVD and FND are longer and carry the delay chamber on the drive side: look at the cut from further left and step back.
+ * `dist` scales the distance, `dx` shifts the shot along the axis (m), `turn` rotates it about the vertical axis (rad).
+ */
+export const TYPE_CAM = {
+  FAD: { dist: { cutaway: 0.92 }, dx: {}, turn: {} },
+  FVD: { dist: { external: 0.94, transparent: 0.94, exploded: 1.14, flow: 1.08 }, dx: { flow: 0.1, cutaway: 0.0, exploded: -0.02 }, turn: { external: -1.25, transparent: -1.25, cutaway: -0.5, flow: -0.35 } },
+  FND: { dist: { external: 1.12, transparent: 1.12, cutaway: 1.16, exploded: 1.3, flow: 1.15 }, dx: { flow: 0.0, exploded: 0.14 }, turn: { external: -1.25, transparent: -1.25, cutaway: -0.45, flow: -0.35 } },
+};
+
+const SHELL = ['housing', 'cover', 'delayChamber']; // painted parts that fade in the transparent view
 
 export function createViewController({ stage, coupling, mats, flow, drivetrain, M }) {
   const st = {
@@ -31,9 +43,13 @@ export function createViewController({ stage, coupling, mats, flow, drivetrain, 
   };
 
   // ───────────── labels ─────────────
-  const labelObjs = [];
-  for (const c of COMPONENTS) {
-    if (c.context) continue;
+  let labelObjs = [];
+  function buildLabels() {
+    for (const o of labelObjs) { o.removeFromParent(); o.element.remove(); }
+    labelObjs = [];
+    for (const c of componentsFor(coupling.type.id)) if (!c.context) addLabel(c);
+  }
+  function addLabel(c) {
     const el = document.createElement('div');
     el.className = 'part-label';
     el.innerHTML = `<i></i><span></span>`;
@@ -45,15 +61,15 @@ export function createViewController({ stage, coupling, mats, flow, drivetrain, 
     labelObjs.push(o);
   }
   const dtLabels = [
-    ['dt.motor', [-0.62, 0.34, 0]], ['dt.coupling', [0.0, 0.33, 0.05]], ['dt.gear', [0.67, 0.34, 0]],
-    ['dt.pulley', [0.75, 0.3, -1.0]], ['dt.belt', [-2.2, 0.32, -1.02]],
-  ].map(([key, p]) => {
+    ['dt.motor', [-0.62, 0.34, 0], 'motor'], ['dt.coupling', [0.0, 0.33, 0.05], 'none'], ['dt.gear', [0.67, 0.34, 0], 'out'],
+    ['dt.pulley', [0.75, 0.3, -1.0], 'out'], ['dt.belt', [-2.2, 0.32, -1.02], 'out'],
+  ].map(([key, p, side]) => {
     const el = document.createElement('div');
     el.className = 'part-label dt';
     el.innerHTML = `<i></i><span></span>`;
     const o = new CSS2DObject(el);
     o.position.set(...p);
-    o.userData.key = key;
+    Object.assign(o.userData, { key, side, x: p[0] });
     o.visible = false;
     stage.scene.add(o);
     return o;
@@ -61,10 +77,10 @@ export function createViewController({ stage, coupling, mats, flow, drivetrain, 
   function refreshLabelText() {
     const L = getLang();
     for (const o of labelObjs) {
-      const c = COMPONENTS.find((x) => x.id === o.userData.id);
-      o.element.querySelector('span').textContent = `${c.item !== '—' && !c.item.startsWith('Part') ? c.item + ' · ' : ''}${c.name[L]}`;
+      const { info: c } = coupling.parts[o.userData.id];
+      o.element.querySelector('span').textContent = `${/^\d/.test(c.item) ? c.item + ' ' : ''}${c.name[L]}`;
     }
-    for (const o of dtLabels) o.element.querySelector('span').textContent = t(o.userData.key);
+    for (const o of dtLabels) o.element.querySelector('span').textContent = t(o.userData.key, { type: `${coupling.type.id} ${coupling.type.size}` });
     flow.markers.forEach((m, i) => { m.element.querySelector('span').textContent = t(`flow.${i + 1}`); });
   }
 
@@ -80,8 +96,28 @@ export function createViewController({ stage, coupling, mats, flow, drivetrain, 
     flow.state.showArrows = mode === 'flow';
     if (mode === 'flow') flow.state.mode = 'velocity';
     if (instant) { st.explode = T.explode; st.cut = T.cut; st.opacity = T.opacity; }
-    if (camera) flyTo(CAM[mode], instant ? 0 : 1.6);
+    if (camera) flyTo(camFor(mode), instant ? 0 : 1.6);
     document.body.dataset.mode = mode;
+  }
+  /** Camera for a mode, adapted to the coupling type and to the shape of the 3D area. */
+  function camFor(mode) {
+    const c = CAM[mode], tc = TYPE_CAM[coupling.type.id];
+    const target = new THREE.Vector3(...c.target);
+    const off = new THREE.Vector3(...c.pos).sub(target);
+    off.applyAxisAngle(new THREE.Vector3(0, 1, 0), tc.turn[mode] || 0);
+    off.multiplyScalar((tc.dist[mode] || 1) * Math.max(1, c.asp / stage.aspect));
+    target.x += tc.dx[mode] || 0;
+    return { pos: target.clone().add(off).toArray(), target: target.toArray() };
+  }
+  /** Show another coupling type (the set has already switched). */
+  function onTypeChange() {
+    saved.clear();
+    highlighted = null;
+    buildLabels();
+    refreshLabelText();
+    drivetrain.setCouplingLength(coupling.type.LG);
+    for (const o of dtLabels) o.position.x = o.userData.x + drivetrain.shift[o.userData.side];
+    if (st.camAnim || st.mode !== 'drivetrain') flyTo(camFor(st.mode), 1.2);
   }
   function setUserOpacity(op) {
     st.userOpacity = op;
@@ -124,7 +160,7 @@ export function createViewController({ stage, coupling, mats, flow, drivetrain, 
       if (h.object.userData.isCap && st.cut < 0.05) continue;
       if (st.cut > 0.05 && clipped(h.point)) continue;
       const id = h.object.userData.componentId;
-      if ((id === 'housing' || id === 'cover') && st.opacity < 0.5) continue;
+      if (SHELL.includes(id) && st.opacity < 0.5) continue;
       if (id === 'chamber' && !(st.mode === 'flow' || st.mode === 'cutaway')) continue;
       return id;
     }
@@ -140,6 +176,8 @@ export function createViewController({ stage, coupling, mats, flow, drivetrain, 
       const mk = (m) => {
         const c = m.clone();
         c.clippingPlanes = m.clippingPlanes;
+        c.onBeforeCompile = m.onBeforeCompile; // keeps the oil level
+        c.customProgramCacheKey = m.customProgramCacheKey;
         if (c.emissive) { c.emissive = new THREE.Color(0x1f6fff); c.emissiveIntensity = 0.55; }
         return c;
       };
@@ -149,7 +187,6 @@ export function createViewController({ stage, coupling, mats, flow, drivetrain, 
   }
 
   // ───────────── per-frame update ─────────────
-  const tmp = new THREE.Vector3();
   function approach(cur, target, rate, dt) { return cur + (target - cur) * (1 - Math.exp(-rate * dt)); }
   let dtVis = 0;
   function update(dt) {
@@ -174,7 +211,7 @@ export function createViewController({ stage, coupling, mats, flow, drivetrain, 
       m.opacity = op;
       m.depthWrite = !transparent;
     }
-    for (const id of ['housing', 'cover']) for (const mesh of coupling.parts[id].meshes) {
+    for (const id of SHELL) for (const mesh of coupling.parts[id]?.meshes || []) {
       mesh.castShadow = op > 0.6;
       mesh.renderOrder = transparent ? 8 : 0;
     }
@@ -200,7 +237,7 @@ export function createViewController({ stage, coupling, mats, flow, drivetrain, 
     const showCoupLabels = st.labels && dtVis < 0.5;
     for (const o of labelObjs) {
       const id = o.userData.id;
-      const vis = showCoupLabels && (id !== 'chamber' || st.cut > 0.5) && !(id.startsWith('bearing') && st.explode < 0.5 && st.cut < 0.5)
+      const vis = showCoupLabels && ((id !== 'chamber' && id !== 'holes') || st.cut > 0.5) && !(id.startsWith('bearing') && st.explode < 0.5 && st.cut < 0.5)
         && !(id === 'oring' && st.explode < 0.5) && !(id === 'retainer' && st.explode < 0.5);
       o.visible = vis;
       if (vis) coupling.anchorWorld(id, o.position);
@@ -217,11 +254,11 @@ export function createViewController({ stage, coupling, mats, flow, drivetrain, 
       stage.controls.target.lerpVectors(a.from.target, a.to.target, k);
       if (a.t >= 1) st.camAnim = null;
     }
-    void tmp;
   }
 
+  buildLabels();
   const api = {
-    st, setMode, setUserOpacity, flyTo, pick, highlight, update, refreshLabelText, CAM,
+    st, onTypeChange, camFor, setMode, setUserOpacity, flyTo, pick, highlight, update, refreshLabelText, CAM,
     get highlighted() { return highlighted; },
     setLabels(on) { st.labels = on; },
     get drivetrainVis() { return dtVis; },

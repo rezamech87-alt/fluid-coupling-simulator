@@ -1,4 +1,4 @@
-import { MODEL, TN } from '../data/fludexData.js';
+import { MODEL, TN, COUPLING_TYPES } from '../data/fludexData.js';
 
 /**
  * Educational two-inertia drive model:  motor ─ pump (J1)  ≈≈ oil ≈≈  turbine ─ load (J2).
@@ -7,6 +7,12 @@ import { MODEL, TN } from '../data/fludexData.js';
  *   J2·dω2/dt = T_c − T_load(ω2)
  *   T_c = K · f(FG) · ω_max² · λ(s),  λ(s) = 1 − e^(−s/s0(FG))      (ASSUMED characteristic, not Flender data)
  *   C·dϑ/dt = P_loss − hA(n_housing)·(ϑ − ϑ_amb)
+ *
+ * Types with a delay chamber (FVD, FND) keep part of the oil out of the working chamber at standstill. While the
+ * housing turns, that oil returns through small holes:
+ *   dq/dt = −(1/τ)·√q·(n_housing/n_N)·(0.3 + 0.7·n2/n1),   q = share still waiting (1 … 0)          (ASSUMED)
+ * so the working-chamber filling, and with it the torque, rises during the start — also with a blocked output.
+ * T_c always uses the filling of the working chamber only.
  *
  * The characteristic is calibrated so that, at 80 % filling and the assumed rated motor speed,
  * the coupling transmits T_N at ≈ 2 % slip (consistent with the documented "approx. 2 %").
@@ -20,8 +26,12 @@ export const rad2rpm = (w) => (w * 60) / (2 * Math.PI);
 const wN = rpm2rad(MODEL.n_N);
 const K = TN / (wN * wN * (1 - Math.exp(-MODEL.sNominal / MODEL.s0)));
 
+/**
+ * Torque at high slip against filling. The exponent is fitted to the qualitative curves for FG 55 … 80 % in the
+ * catalogue (p. 13/8), read at 100 % slip: 80 → 1.00, 75 → 0.78, 70 → 0.57, 65 → 0.46, 60 → 0.31, 55 → 0.19.
+ */
 export function fillFactor(fg) {
-  return Math.pow(Math.max(0, fg) / MODEL.fillRef, 1.2);
+  return Math.pow(Math.max(0, fg) / MODEL.fillRef, MODEL.fillExp);
 }
 export function slipConst(fg) {
   return MODEL.s0 * (MODEL.fillRef / Math.max(0.08, fg));
@@ -40,8 +50,10 @@ export function torqueAtSlip(n1, s, fg) {
   return couplingTorque(w1, w1 * (1 - s), fg);
 }
 
-export function createPhysics() {
+export function createPhysics(typeId = 'FAD') {
   const st = {
+    type: COUPLING_TYPES[typeId] ? typeId : 'FAD',
+    q: 1, // share of the delay-chamber oil that is still waiting there (1 = standstill, 0 = continuous operation)
     // commanded
     nSet: 1480, loadPct: 100, J2: MODEL.J2default, fillSet: 0.8, dir: 1,
     blocked: false, monitoring: false, thermalScale: 1,
@@ -54,6 +66,16 @@ export function createPhysics() {
     Tm: 0, Tc: 0, Tin: 0, Tout: 0, Tload: 0, Ploss: 0,
     events: [],
   };
+
+  const type = () => COUPLING_TYPES[st.type];
+  /** Filling of the working chamber: total filling minus the oil waiting in the delay chamber. */
+  const workFill = () => st.fill * (1 - type().sim.delayShare * st.q);
+  /** Change the coupling type. Keeps the commands, returns to standstill. */
+  function setType(id) {
+    if (!COUPLING_TYPES[id]) return;
+    st.type = id;
+    reset();
+  }
 
   function loadTorque(w2) {
     // blocked output: very high resisting torque while moving, no break-away at standstill
@@ -86,10 +108,21 @@ export function createPhysics() {
     if (st.plugMelted) st.fill = Math.max(0, st.fill - st.fill * dt / 0.7 - 0.01 * dt);
     else st.fill += (st.fillSet - st.fill) * Math.min(1, dt * 2);
 
-    const Tc = couplingTorque(st.w1, st.w2, st.fill);
+    // delay chamber: empties slowly while the housing turns, refills by gravity near standstill
+    const ty = type();
+    const wH = ty.outer === 'pump' ? st.w1 : st.w2;
+    if (ty.sim.delayShare > 0) {
+      if (wH > 8) {
+        const ratio = st.w1 > 1 ? Math.min(1, Math.max(0, st.w2 / st.w1)) : 1;
+        st.q = Math.max(0, st.q - (dt / ty.sim.delayTime) * Math.sqrt(st.q) * (wH / wN) * (0.3 + 0.7 * ratio));
+        if (st.q < 1e-4) st.q = 0;
+      } else if (!st.motorOn) st.q += (1 - st.q) * Math.min(1, dt / 1.5);
+    }
+
+    const Tc = couplingTorque(st.w1, st.w2, workFill());
     const Tb = MODEL.bearingLossFrac * TN * Math.tanh(st.w1 / 5);
     const Tm = motorTorque();
-    st.w1 += ((Tm - Tc - Tb) / MODEL.J1) * dt;
+    st.w1 += ((Tm - Tc - Tb) / ty.sim.J1) * dt;
     if (st.estop && st.w1 < 0) st.w1 = 0;
     if (!st.motorOn && st.w1 < 0) st.w1 = 0;
 
@@ -101,15 +134,15 @@ export function createPhysics() {
       Tload = Math.min(Tc, TL);
     } else {
       Tload = TL;
-      st.w2 += ((Tc - Tload) / st.J2) * dt;
+      st.w2 += ((Tc - Tload) / (st.J2 + ty.sim.J2add)) * dt;
       if (st.w2 < 0) st.w2 = 0;
     }
 
     // thermal model (lumped)
     const Ploss = Math.max(0, Tc * (st.w1 - st.w2)) + Tb * st.w1;
-    const nHousing = rad2rpm(st.w2); // FAD: the housing is the output (turbine) side
-    const hA = MODEL.hA0 + MODEL.hA1 * Math.pow(Math.min(2.5, nHousing / MODEL.n_N), 0.8);
-    st.temp += ((Ploss - hA * (st.temp - MODEL.ambient)) / MODEL.Cth) * dt * st.thermalScale;
+    const nHousing = rad2rpm(ty.outer === 'pump' ? st.w1 : st.w2); // the housing carries the heat away
+    const hA = MODEL.hA0 + ty.sim.hA1 * Math.pow(Math.min(2.5, nHousing / MODEL.n_N), 0.8);
+    st.temp += ((Ploss - hA * (st.temp - MODEL.ambient)) / ty.sim.Cth) * dt * st.thermalScale;
 
     if (!st.plugMelted && st.temp >= MODEL.plugTemp) {
       st.plugMelted = true;
@@ -140,7 +173,7 @@ export function createPhysics() {
 
   /** Solve the steady state for the current commands (used by scenario presets). */
   function settle(n1 = st.nSet) {
-    st.motorOn = true; st.estop = false; st.nRef = n1; st.fill = st.fillSet;
+    st.motorOn = true; st.estop = false; st.nRef = n1; st.fill = st.fillSet; st.q = 0;
     st.w1 = rpm2rad(n1);
     // fixed-point on motor droop: T_motor(w1) = T_c(w1, w2) = T_load(w2)
     for (let it = 0; it < 30; it++) {
@@ -163,13 +196,13 @@ export function createPhysics() {
   function steadyTempRise() {
     const Tc = couplingTorque(st.w1, st.w2, st.fill);
     const P = Tc * (st.w1 - st.w2);
-    const hA = MODEL.hA0 + MODEL.hA1 * Math.pow(rad2rpm(st.w2) / MODEL.n_N, 0.8);
+    const hA = MODEL.hA0 + type().sim.hA1 * Math.pow(rad2rpm(type().outer === 'pump' ? st.w1 : st.w2) / MODEL.n_N, 0.8);
     return Math.min(55, P / hA);
   }
 
   function reset() {
     Object.assign(st, {
-      motorOn: false, estop: false, nRef: 0, w1: 0, w2: 0, temp: MODEL.ambient, fill: st.fillSet,
+      motorOn: false, estop: false, nRef: 0, w1: 0, w2: 0, temp: MODEL.ambient, fill: st.fillSet, q: 1,
       plugMelted: false, plugMeltT: -1, tripped: false, tripReason: '', stallTime: 0, blocked: false,
       monitoring: false, thermalScale: 1, startT: -1,
     });
@@ -195,11 +228,36 @@ export function createPhysics() {
     const effIdeal = n1 > 1 ? (100 * n2) / n1 : null;
     return {
       n1, n2, slip, Tin: st.Tin, Tout: st.Tout, Tload: st.Tload, Pin, Pout, Ploss, eff, effIdeal,
-      temp: st.temp, fill: st.fill, w1: st.w1, w2: st.w2,
+      temp: st.temp, fill: workFill(), fillTotal: st.fill, fillDelay: st.fill - workFill(), q: st.q, w1: st.w1, w2: st.w2,
       motorOn: st.motorOn, estop: st.estop, plugMelted: st.plugMelted, tripped: st.tripped,
       blocked: st.blocked, stallTime: st.stallTime, t: st.t,
     };
   }
 
-  return { st, step, advance, settle, reset, start, stop, emergencyStop, readout, TN };
+  return { st, step, advance, settle, reset, setType, start, stop, emergencyStop, readout, TN };
+}
+
+/**
+ * Start-up of every type with the same drive and load, for the comparison chart (compare catalogue p. 13/11).
+ * Returns { FAD: { t[], tq[] (T/T_N), n2[], tEnd }, … }. Coarse 2 ms steps are enough here.
+ */
+export function compareStartups({ loadPct = 85, J2 = 45, fill = 0.8, nSet = MODEL.n_N, tMax = 90 } = {}) {
+  const out = {};
+  for (const id of Object.keys(COUPLING_TYPES)) {
+    const p = createPhysics(id);
+    Object.assign(p.st, { loadPct, J2, fillSet: fill, fill, nSet });
+    p.start();
+    const c = { t: [], tq: [], n2: [], tEnd: null };
+    for (let i = 0; i * 0.002 < tMax; i++) {
+      p.step(0.002);
+      if (i % 50 === 0) {
+        const n1 = rad2rpm(p.st.w1), n2 = rad2rpm(p.st.w2);
+        c.t.push(i * 0.002); c.tq.push(p.st.Tc / TN); c.n2.push(n2);
+        if (c.tEnd == null && n1 > 0.9 * nSet && n2 > 0.95 * n1) c.tEnd = i * 0.002;
+        if (c.tEnd != null && i * 0.002 > c.tEnd + 6) break;
+      }
+    }
+    out[id] = c;
+  }
+  return out;
 }

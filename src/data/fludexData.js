@@ -7,7 +7,7 @@
  *   A = assumed / approximated for this educational model (NOT Flender data)
  *   C = calculated in this application from M and A values
  *
- * The simulator is an independent educational model inspired by the FLUDEX FAD type.
+ * The simulator is an independent educational model inspired by the FLUDEX types FAD, FVD and FND.
  * It is not a Flender product-selection or engineering tool.
  */
 
@@ -38,6 +38,50 @@ export const FAD395 = {
   oilFill: { v: 7.9, unit: 'l', tag: 'M', ref: '13/23' },
 };
 
+/** FVD size 370 — catalogue p. 13/47 (dimension table) and p. 13/17 (inertia, oil). Size 395 does not exist in the FV series. */
+export const FVD370 = {
+  size: { v: 370, unit: '', tag: 'M', ref: '13/47' },
+  nKmax: { v: 3600, unit: 'rpm', tag: 'M', ref: '13/47' },
+  DA: { v: 420, unit: 'mm', tag: 'M', ref: '13/47' },
+  LG: { v: 341, unit: 'mm', tag: 'M', ref: '13/47' },
+  D1max: { v: 80, unit: 'mm', tag: 'M', ref: '13/47' },
+  L1: { v: 150, unit: 'mm (max.)', tag: 'M', ref: '13/47' },
+  NL1: { v: 70, unit: 'mm', tag: 'M', ref: '13/47' },
+  D2max: { v: 75, unit: 'mm', tag: 'M', ref: '13/47' },
+  L2: { v: 140, unit: 'mm', tag: 'M', ref: '13/47' },
+  D3: { v: 180, unit: 'mm', tag: 'M', ref: '13/47' },
+  S: { v: '4 +2/−2', unit: 'mm', tag: 'M', ref: '13/47' },
+  A: { v: 10, unit: 'mm', tag: 'M', ref: '13/47' },
+  mass: { v: 47, unit: 'kg', tag: 'M', ref: '13/47' },
+  JA: { v: 0.603, unit: 'kg·m²', tag: 'M', ref: '13/17' },
+  JI: { v: 0.191, unit: 'kg·m²', tag: 'M', ref: '13/17' },
+  oilFill: { v: 8, unit: 'l (max.)', tag: 'M', ref: '13/17' },
+  PN: { v: 48, unit: 'kW at 1470 rpm', tag: 'M', ref: '13/16' },
+};
+
+/**
+ * FND size 370 with LONG hub carrier — catalogue p. 13/54 and p. 13/18. The standard hub takes shafts up to Ø55 only;
+ * the Ø60 × 140 shaft of the 225M motor needs the long hub.
+ */
+export const FND370 = {
+  size: { v: 370, unit: '', tag: 'M', ref: '13/54' },
+  nKmax: { v: 3600, unit: 'rpm', tag: 'M', ref: '13/54' },
+  DA: { v: 420, unit: 'mm', tag: 'M', ref: '13/54' },
+  LG: { v: 524, unit: 'mm (long hub)', tag: 'M', ref: '13/54' },
+  D1max: { v: 80, unit: 'mm (long hub)', tag: 'M', ref: '13/54' },
+  L1: { v: 140, unit: 'mm (max.)', tag: 'M', ref: '13/54' },
+  NL1: { v: 145, unit: 'mm (long hub)', tag: 'M', ref: '13/54' },
+  D2max: { v: 70, unit: 'mm', tag: 'M', ref: '13/54' },
+  NL2: { v: 70, unit: 'mm', tag: 'M', ref: '13/54' },
+  D3: { v: 180, unit: 'mm', tag: 'M', ref: '13/54' },
+  S: { v: '5 ±1', unit: 'mm', tag: 'M', ref: '13/54' },
+  mass: { v: 71, unit: 'kg', tag: 'M', ref: '13/54' },
+  JA: { v: 0.647, unit: 'kg·m²', tag: 'M', ref: '13/18' },
+  JI: { v: 0.32, unit: 'kg·m²', tag: 'M', ref: '13/18' },
+  oilFill: { v: 8.2, unit: 'l (max.)', tag: 'M', ref: '13/18' },
+  PN: { v: 48, unit: 'kW at 1470 rpm', tag: 'M', ref: '13/16' },
+};
+
 /** General statements quoted/condensed from the catalogue and product page. */
 export const DOCUMENTED = {
   slipNominal: { v: '≈ 2 %', tag: 'M', ref: 'product page' },
@@ -48,6 +92,8 @@ export const DOCUMENTED = {
   plugOptions: { v: '110 °C · 140 °C · 160 °C (FPM, ≤ 110 °C)', tag: 'M', ref: '13/4' },
   balancing: { v: 'G6.3 at 1800 rpm', tag: 'M', ref: '13/9' },
   ambient: { v: '−40 … +40 °C', tag: 'M', ref: '13/9' },
+  startFactors: { v: 'FA ≈ 2.0 · FV ≈ 1.5 · FN ≈ 1.3 × T_N', tag: 'M', ref: '13/15' },
+  delayChamber: { v: 'oil returns through small holes, even with blocked output', tag: 'M', ref: '13/8, 13/13' },
   vibration: { v: 'torsional excitation > 5 Hz virtually absorbed', tag: 'M', ref: '13/2' },
 };
 
@@ -86,6 +132,7 @@ export const MODEL = {
   n_N: 1480,                  // rpm, assumed rated speed of a 4-pole 45 kW motor (A)
   sNominal: 0.02,             // calibration point: 2 % slip at T_N with 80 % filling (A, consistent with M ≈ 2 %)
   fillRef: 0.8,               // reference filling for calibration (A; within documented curve range)
+  fillExp: 4.5,               // torque at 100 % slip ∝ FG^4.5 (A; fitted to the curves on p. 13/8)
   s0: 0.035,                  // characteristic slip constant (A) → stall torque ≈ 2.3·T_N at 80 % fill
   J1: 0.65,                   // kg·m², motor rotor + hollow shaft + pump wheel (A)
   J2default: 30,              // kg·m², load inertia referred to coupling output (A)
@@ -102,3 +149,31 @@ export const MODEL = {
 };
 
 export const TN = MODEL.P_N / ((2 * Math.PI * MODEL.n_N) / 60); // ≈ 290 N·m (C)
+
+/**
+ * The three simulated coupling types. The documented difference is where the drive enters and how much oil waits in a
+ * delay chamber. Everything in `sim` is an assumption (A), tuned to the shape of the start-up curves on p. 13/11.
+ *
+ *   outer        rotor that carries housing 101/102: 'turbine' = output side (FAD), 'pump' = input side (FVD, FND)
+ *   delayShare   part of the total filling that waits in the delay chamber at standstill
+ *   delayTime    s, time constant of the return flow at rated speed
+ *   k, coreX     scale of the common blade-wheel geometry (drawn for size 395) and its axial position in mm
+ */
+export const COUPLING_TYPES = {
+  FAD: {
+    id: 'FAD', size: 395, LG: 299, data: FAD395, outer: 'turbine', startFactor: '2.0', holes: 0,
+    k: 1, coreX: 0,
+    sim: { delayShare: 0, delayTime: 1, J1: MODEL.J1, J2add: 0, Cth: MODEL.Cth, hA1: MODEL.hA1 },
+  },
+  FVD: {
+    id: 'FVD', size: 370, LG: 341, data: FVD370, outer: 'pump', startFactor: '1.5', holes: 6,
+    k: 370 / 395, coreX: 161,
+    sim: { delayShare: 0.1, delayTime: 14, J1: 0.4 + FVD370.JA.v, J2add: FVD370.JI.v, Cth: 47000, hA1: 15 },
+  },
+  FND: {
+    id: 'FND', size: 370, LG: 524, data: FND370, outer: 'pump', startFactor: '1.3', holes: 6,
+    k: 370 / 395, coreX: 145,
+    sim: { delayShare: 0.17, delayTime: 18, J1: 0.4 + FND370.JA.v, J2add: FND370.JI.v, Cth: 58000, hA1: 15 },
+  },
+};
+export const TYPE_IDS = Object.keys(COUPLING_TYPES);

@@ -156,6 +156,13 @@ export function createMaterials(renderer) {
     })),
   };
 
+  // Oil waiting in the delay chamber (FVD, FND): own level, so own material
+  M.oilDelay = clip(M.oil.clone());
+  M.oilDelay.opacity = 0.6;
+  M.oilDelaySurface = clip(M.oil.clone());
+  M.oilDelaySurface.opacity = 0.75;
+  M.oilDelaySurface.side = THREE.DoubleSide;
+
   // Dedicated copies so the housing interior can fade independently of the pump wheel (transparent view)
   M.castAlHousing = clip(M.castAl.clone());
   M.castAlHousing.clippingPlanes = cutPlanes;
@@ -169,8 +176,8 @@ export function createMaterials(renderer) {
   };
   const CAP = {
     paint: cap(0xb3322a),       // red-painted cut faces, as on exhibition cutaway models
-    castAl: cap(0xc9a29b),
-    castAlBlade: cap(0xc9a29b),
+    castAl: cap(0xbcc6ce),      // inner wheel: light grey, so it reads apart from the red housing
+    castAlBlade: cap(0xbcc6ce),
     steel: cap(0x9aa1aa),
     steelPolished: cap(0x9aa1aa),
     castIron: cap(0x7b5550),
@@ -188,6 +195,10 @@ export function createMaterials(renderer) {
   CAP.oil.transparent = true;
   CAP.oil.opacity = 0.55;
   CAP.oil.depthWrite = false;
+
+  CAP.oilDelay = CAP.oil.clone();
+  CAP.oilDelay.clippingPlanes = cutPlanes;
+  CAP.oilDelay.opacity = 0.9;
 
   return { M, CAP, cutPlanes };
 }
