@@ -59,7 +59,7 @@ const BLEND = 1.4;
 
 export function createCinematic(ctx) {
   const { stage, view, physics, flow, ui } = ctx;
-  const st = { active: false, t: 0, duration: BASE_DURATION, fired: new Set(), exposure: stage.renderer.toneMappingExposure, aspectK: 1 };
+  const st = { active: false, t: 0, duration: BASE_DURATION, fired: new Set(), aspectK: 1 };
 
   const EVENTS = [
     [0, () => {
@@ -150,9 +150,6 @@ export function createCinematic(ctx) {
     stage.controls.target.copy(shot.target);
     stage.camera.lookAt(shot.target);
     // light reveal and final fade
-    const fadeIn = ss(Math.min(1, tb / 3.5));
-    const fadeOut = 1 - ss(Math.min(1, Math.max(0, (tb - (BASE_DURATION - 1.6)) / 1.6)));
-    stage.renderer.toneMappingExposure = st.exposure * (0.04 + 0.96 * fadeIn) * (0.02 + 0.98 * fadeOut);
     // depth of field focus on the target
     stage.bokeh.uniforms.focus.value = stage.camera.position.distanceTo(shot.target);
     stage.bokeh.uniforms.aperture.value = 0.0012 * (stage.camera.position.distanceTo(shot.target) < 1 ? 1.4 : 1);
@@ -165,7 +162,6 @@ export function createCinematic(ctx) {
     st.t = 0;
     st.duration = duration;
     st.fired.clear();
-    st.exposure = 1.05;
     stage.controls.enabled = false;
     stage.controls.autoRotate = false;
     stage.setQuality({ ao: true, dof: true });
@@ -175,7 +171,6 @@ export function createCinematic(ctx) {
   function stop() {
     st.active = false;
     stage.controls.enabled = true;
-    stage.renderer.toneMappingExposure = 1.05;
     stage.setQuality({ ao: ui.aoEnabled?.() ?? true, dof: false });
     ui.caption(null);
     ui.titleCard(false);

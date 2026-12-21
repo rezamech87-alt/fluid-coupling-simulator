@@ -278,7 +278,7 @@ export function createUI(ctx) {
   // ───────────── chart choice ─────────────
   const chartSel = $('#chartSel');
   chartSel.innerHTML = CHARTS.map((id) => `<option value="${id}" data-i18n="ch.${id}"></option>`).join('');
-  function renderChartNote() { $('#chartNote').textContent = charts.note(); }
+  function renderChartNote() { const n = charts.note(), el = $('#chartNote'); if (el.textContent !== n) el.textContent = n; }
   ui.setChart = (id) => { charts.set(id); chartSel.value = charts.current; renderChartNote(); charts.draw(); };
   chartSel.addEventListener('change', () => ui.setChart(chartSel.value));
 
@@ -306,7 +306,8 @@ export function createUI(ctx) {
     if (r.estop) return ['estop', 'st.estop'];
     if (r.plugMelted) return ['plug', 'st.plug'];
     if (r.tripped) return ['trip', 'st.trip'];
-    if (r.motorOn && r.n1 > 300 && r.n2 < 0.1 * r.n1) return ['stall', 'st.stall'];
+    // a loaded output also stands still for a moment in a normal soft start
+    if (r.motorOn && r.n1 > 300 && r.n2 < 15 && (r.blocked || r.stallTime > 4)) return ['stall', 'st.stall'];
     if (r.motorOn && r.n1 > 50 && (r.n1 < 0.97 * P.nSet || r.slip > 25)) return ['start', 'st.starting'];
     if (r.motorOn) return ['run', 'st.running'];
     if (r.n1 > 2 || r.n2 > 2) return ['coast', 'st.stopping'];
@@ -421,7 +422,7 @@ export function createUI(ctx) {
     if (r.estop) key = 'alertEstop';
     else if (r.plugMelted) key = 'alertPlug';
     else if (r.tripped) key = 'alertTrip';
-    else if (sk === 'stall' && (r.blocked || r.stallTime > 4)) key = 'alertStall';
+    else if (sk === 'stall') key = 'alertStall';
     else if (r.temp >= MODEL.warnTemp) key = 'alertHot';
     // Cache by warning type and language, so a language switch redraws the banner too.
     const alertCacheKey = `${key}|${getLang()}`;
@@ -447,6 +448,7 @@ export function createUI(ctx) {
     }
     legend.hidden = !(flow.state.mode === 'velocity' && flow.state.showParticles && (view.st.cut > 0.5 || view.st.opacity < 0.5));
     renderScenDesc();
+    renderChartNote();
     syncModes();
   }
 

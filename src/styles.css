@@ -109,6 +109,7 @@ p { margin: 0; }
 .plug-inset:not([hidden]) + .hint { display: none; }
 
 .part-label { pointer-events: auto; cursor: pointer; display: flex; align-items: center; gap: 6px; white-space: nowrap; font: 500 12.5px var(--narrow); padding: 2px 8px 2px 6px; border-radius: 3px; background: rgba(248, 250, 251, .93); border: 1px solid var(--line-2); }
+.part-label::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1px; height: var(--lead, 0); background: var(--ink); opacity: .45; }
 .part-label i { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
 .part-label.sel { background: var(--blue); border-color: var(--blue); color: #fff; } .part-label.sel i { background: #fff; }
 .flow-marker { pointer-events: none; display: flex; align-items: center; gap: 6px; font: 500 13px var(--narrow); white-space: nowrap; background: rgba(248, 250, 251, .94); border: 1px solid var(--line-2); border-radius: 12px; padding: 1px 10px 1px 2px; }
@@ -137,6 +138,7 @@ table.vals { width: 100%; border-collapse: collapse; font-family: var(--narrow);
 .pair b { color: var(--ink); font: 500 17px var(--narrow); font-variant-numeric: tabular-nums; margin-left: 6px; }
 .meter { margin-top: 5px; }
 .meter-head { display: flex; justify-content: space-between; gap: 8px; }
+.meter-head > span, .vals th { white-space: nowrap; }
 .meter-head b { font: 500 17px var(--narrow); font-variant-numeric: tabular-nums; }
 .meter-head .state { color: var(--muted); }
 .meter-head .state.high, .meter-head .state.crit, .meter-head .state.released { color: var(--red); font-weight: 600; }
@@ -228,9 +230,9 @@ body.presenting .timeline { display: block; }
 body.presenting .stage, body.capture .stage { position: fixed; inset: 0; z-index: 40; }
 body.presenting .hint, body.presenting .overlay-left, body.presenting .flow-legend, body.capture .hint, body.capture .overlay-left { display: none; }
 body.presenting .instrument, body.capture .instrument { display: none; }
-body.presenting .side, body.capture .side { position: fixed; z-index: 41; top: 18px; left: 18px; width: 340px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+body.presenting .side, body.capture .side { position: fixed; z-index: 41; top: 18px; left: 18px; width: 378px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 body.presenting .readout, body.capture .readout { border-top: 0; }
-body.presenting .alerts, body.capture .alerts { left: 376px; }
+body.presenting .alerts, body.capture .alerts { left: 414px; }
 body.presenting:not(.capture) .topbar { position: fixed; z-index: 42; top: 18px; right: 18px; height: auto; padding: 0; background: none; border: 0; }
 body.presenting:not(.capture) .app-title, body.presenting:not(.capture) .modebar, body.presenting:not(.capture) #btnPanel { display: none; }
 body.presenting .plug-inset, body.capture .plug-inset { bottom: 24px; }

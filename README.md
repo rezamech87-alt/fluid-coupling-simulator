@@ -1,6 +1,6 @@
 # Hydrodynamic Fluid Coupling Simulator
 
-An interactive 3D WebGL simulator of a constant-fill hydrodynamic fluid coupling. It follows the Föttinger principle and the **type FAD, size 395** layout with an **N-EUPEX D** add-on coupling.
+An interactive 3D WebGL simulator of a constant-fill hydrodynamic fluid coupling. It follows the Föttinger principle and shows three FLUDEX layouts with an **N-EUPEX D** add-on coupling: **FAD 395**, **FVD 370** and **FND 370**, all for the same motor (225M, 45 kW, 1500 rpm).
 
 **Try it online:** https://rezamech87-alt.github.io/fluid-coupling-simulator/ (desktop browser with WebGL 2 recommended)
 
@@ -18,42 +18,38 @@ Other scripts:
 | Command | What it does |
 |---|---|
 | `npm run build` / `npm run preview` | Production build in `dist/` and a local preview on port 4174 |
-| `npm run test:smoke` | Checks the formulas and the operating model, then runs every mode and scenarios A–G in headless Chromium. Screenshots go to `screenshots/` |
+| `npm run test:smoke` | Checks the formulas and the operating model, then runs every view, scenarios A–G and the three types in headless Chromium. Screenshots go to `screenshots/` |
 | `npm run export:video` | Exports the cinematic to MP4 frame by frame (see below) |
+
+## Coupling types
+
+| | FAD 395 | FVD 370 | FND 370 |
+|---|---|---|---|
+| Motor drives | inner wheel, through the hollow shaft | housing | housing, through the hub carrier |
+| Delay chamber | none | yes (part 115) | large (inside the hub carrier 120) |
+| Starting torque (catalogue p. 13/15) | about 2.0 × T_N | about 1.5 × T_N | about 1.3 × T_N |
+| Run-up in the simulation (85 % load, 45 kg·m²) | 17 s | 26 s | 38 s |
+
+In the types with a delay chamber, part of the oil waits outside the working chamber at standstill. After the start it runs back through small holes, so the torque begins low and rises, even with a blocked output.
 
 ## Using it
 
-- **Modes** (top bar or keys `1`–`6`):
-  - **External**
-  - **Cutaway**: a quarter of the housing is removed and the section faces are shown in red
-  - **Transparent**: the housing fades and its outline stays visible
-  - **Exploded**: parts move apart along the axis in assembly order
-  - **Hydrodynamic flow**: velocity-coloured particles, streamlines, the 5-step circulation markers and arrows
-  - **Drivetrain**: motor → coupling → bevel-helical gear unit → belt conveyor
-- **Click a part** to see its item number, material (where documented) and function. The *Components* list in the panel does the same.
-- **Operation**:
-  - Start/stop, emergency stop (a demonstration with a motor-side brake), direction of rotation
-  - Input speed 0–3000 rpm, driven load, load inertia, oil filling level
-- **Scenarios A–G**:
-  - A: Standstill
-  - B: Startup
-  - C: Normal operation
-  - D: Increased load
-  - E: Overload / blocked output with drive monitoring
-  - F: Reduced filling
-  - G: Thermal protection. The fusible plug releases at 140 °C and an educational inset explains the plug. Thermal time is compressed and labelled as compressed.
-- **Visualization**:
-  - Animation speed: rotation is shown slowed down stroboscopically, while every displayed value is real-time
-  - Housing transparency
-  - Oil style (amber or relative velocity)
-  - Toggles for streamlines, labels, auto-rotate and AO quality
-- **Live values**: speeds, slip, torques, powers, power loss, efficiency and estimated oil temperature. Each value carries a **C** (calculated), **A** (assumed model) or **M** (manufacturer-documented) tag.
-- **Charts** (bottom dock):
-  - Speed, torque, slip, power and temperature against time
-  - Torque against slip, with an FG 55–80 % family and the load line
-  - Startup acceleration curve
-- **Presentation** (`P`): an 82 s cinematic in 10 scenes with captions. **EN/DE** switches all text. `Esc` exits.
-- URL options: `?mode=cutaway`, `?run=C`, `?labels`, `?oil=velocity`, `?nodash`, `?lang=de`, `?cinematic`.
+The page has the 3D view in the middle, the chart and the value table on the right, and the operation strip below. Everything that is needed less often is behind **Settings**.
+
+- **Type** (plate at the top left): FAD, FVD or FND. A running scenario starts again with the new type, so the types can be compared directly.
+- **Views** (top bar or keys `1`–`6`): external, cutaway, transparent, exploded, oil flow, drivetrain. The cut faces are closed and hatched as in a section drawing: red = housing, grey = inner wheel, amber = oil.
+- **Click a part** or a cut face to see its item number, function and material (where documented).
+- **Operation**: start, stop, emergency stop, speed 0–3000 rpm, load, oil filling. Load inertia and direction of rotation are in the settings.
+- **Scenarios**: A standstill, B motor start, C rated load, D load 170 %, E blocked output with drive monitoring, F less oil (75 %), G fusible plug (releases at 140 °C; the time is compressed and labelled as such).
+- **Values**: speed, torque and power as *in / out / lost*, slip, efficiency, oil temperature, and the oil in the working chamber and in the delay chamber.
+- **Charts** (list above the chart):
+  - Torque and slip, drawn like the catalogue curves, with the present operating point
+  - Motor start of the three types compared
+  - Run-up; speed, torque, power, slip and temperature over time
+- **Presentation** (`P`): an 82 s film with captions for the chosen type. `Esc` exits. **EN/DE** switches all texts.
+- URL options: `?type=FVD`, `?mode=cutaway`, `?run=C`, `?chart=compare`, `?labels`, `?oil=velocity`, `?nodash`, `?lang=de`, `?cinematic`.
+
+Sources and assumptions are marked in the data table: **M** manufacturer-documented, **A** assumed model, **C** calculated.
 
 ## Video export (local, deterministic)
 
@@ -64,10 +60,11 @@ npm run export:video                                  # 1920×1080, 30 fps, 82 s
 npm run export:video -- --preset 4k --fps 60          # 3840×2160
 npm run export:video -- --preset portrait --ui        # 1080×1920, with HUD and captions
 npm run export:video -- --duration 60 --lang de --hw  # 60 s cut, German, Apple VideoToolbox encoder
+npm run export:video -- --type FND                    # coupling type: FAD (default), FVD, FND
 npm run export:video -- --seconds 5                   # quick test: first 5 s only
 ```
 
-Output goes to `exports/`. On Apple Silicon, Chromium renders through ANGLE/Metal on the GPU, at about 30 frames/s for 1080p. The *Export* section of the panel builds the command for you.
+Output goes to `exports/`. On Apple Silicon, Chromium renders through ANGLE/Metal on the GPU, at about 30 frames/s for 1080p. The *Video export* section in the settings builds the command for you.
 
 ## Data provenance
 
@@ -77,6 +74,10 @@ All dimensions come from the Flender FLUDEX catalogue (FLE 10.4 EN) and the prod
 |---|---|---|
 | FAD 395: DA / LG / L1 / D1 max / D2 max | 448 / 299 / 140 / 65 / 100 mm | Catalogue p. 13/32 (M) |
 | N-EUPEX D size D3, S, A, mass | 225 mm, 4.5 mm, 9 mm, 53 kg | p. 13/32 (M) |
+| FVD 370: DA / LG / NL1 / D1 max / D2 max | 420 / 341 / 70 / 80 / 75 mm | p. 13/47 (M) |
+| FND 370, long hub: DA / LG / NL1 / D1 max / D2 max | 420 / 524 / 145 / 80 / 70 mm | p. 13/54 (M) |
+| Mass moments of inertia, oil quantity FVD / FND | see `fludexData.js` | p. 13/17, 13/18 (M) |
+| Delay chamber, starting factors | see above | p. 13/8, 13/11, 13/13–13/15 (M) |
 | Assignment for 225M, 45 kW, 1500 rpm | bore 60×140, oil 7.9 l | p. 13/23 (M) |
 | Slip | ≈ 2 % nominal, 2–6 % typical | Product page; p. 13/7 (M) |
 | Fusible plug | 140 °C standard (continuous ≤ 85 °C), options 110 / 160 °C | p. 13/4 (M) |
@@ -90,11 +91,14 @@ All dimensions come from the Flender FLUDEX catalogue (FLE 10.4 EN) and the prod
 - Bearing and seal sizes
 - Claw count of the N-EUPEX coupling
 
+The FND is shown with the long hub, because the standard hub does not take the Ø60 × 140 shaft of the 225M motor. The FVD and FND use the same blade-wheel unit, scaled from size 395 to 370.
+
 These are scaled to the documented outer dimensions but are not taken from manufacturer drawings.
 
 **Operating model (A):**
 
-- Coupling torque: `T = K·f(FG)·ω₁²·(1 − e^(−s/s₀))`, calibrated so that FG 80 % gives about 2 % slip at T_N ≈ 290 N·m (45 kW at 1480 rpm)
+- Coupling torque: `T = K·FG^4.5·ω₁²·(1 − e^(−s/s₀))`. The exponent 4.5 is fitted to the filling curves on p. 13/8; K is calibrated so that FG 80 % gives about 2 % slip at T_N ≈ 290 N·m (45 kW at 1480 rpm)
+- Delay chamber: 10 % (FVD) or 17 % (FND) of the filling waits at standstill and returns with a time constant of 14 s or 18 s. These values are assumed; they are chosen so that the start matches the catalogue curves (p. 13/11)
 - Two-inertia drive with a speed-controlled motor
 - Lumped thermal model `C·dϑ/dt = P_V − hA(n)·Δϑ`
 
@@ -113,11 +117,11 @@ The gear ratio (25) and the conveyor are assumed context.
 
 ```
 src/data/fludexData.js       documented values (M), model constants (A)
-src/model/                   geometry (revolve profiles, blades, bolts, N-EUPEX), PBR materials, drivetrain
+src/model/                   geometry (revolve profiles, blades, bolts, N-EUPEX), PBR materials, filled cut faces, drivetrain
 src/flow/oilFlow.js          toroidal particle kinematics, streamlines, arrows, oil body, plug spray
 src/sim/                     operating model, scenarios A–G
 src/views/viewController.js  modes, cut planes, transparency, exploded, picking, labels
-src/ui/                      panel, HUD, charts, EN/DE strings
+src/ui/                      controls, value table, charts, EN/DE strings
 src/cinematic/cinematic.js   82 s deterministic timeline
 scripts/                     export-video.mjs, smoke-test.mjs
 ```

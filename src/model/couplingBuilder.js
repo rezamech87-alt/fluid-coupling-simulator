@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createSectionFill } from './sectionFill.js';
 import { revolve, arc, P, tag, sectorPrism, hexPrism, cylX, bladeGeometry } from './geom.js';
 import { GEO, COUPLING_TYPES } from '../data/fludexData.js';
 import { componentsFor } from './components.js';
@@ -34,6 +35,7 @@ export function buildCoupling({ M, CAP }, typeId = 'FAD') {
     parts[c.id] = { info: c, slot, spins: {}, meshes: [], caps: [], radial: {} };
   }
   const pickables = [];
+  const fill = createSectionFill(M.paint.clippingPlanes);
   const edgeLines = [];
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x7fc4ff, transparent: true, opacity: 0, depthWrite: false });
 
@@ -57,8 +59,8 @@ export function buildCoupling({ M, CAP }, typeId = 'FAD') {
    * Geometry is given in the coordinates of the size-395 blade-wheel unit unless `real` is set (true mm from the drive end).
    */
   function add(id, geo, mat, opts = {}) {
-    const { rotor, cap = true, instances, shadow = true, exExtra = 0, edges = false, real = false } = opts;
-    if (!real && !isFAD) geo.applyMatrix4(new THREE.Matrix4().makeScale(k, k, k).setPosition(coreX, 0, 0));
+    const { rotor, cap = true, instances, shadow = true, exExtra = 0, edges = false, real = false, baked = false } = opts;
+    if (!real && !baked && !isFAD) geo.applyMatrix4(new THREE.Matrix4().makeScale(k, k, k).setPosition(coreX, 0, 0));
     const keys = Array.isArray(mat) ? mat : [mat];
     const material = keys.length > 1 ? keys.map((k) => M[k]) : M[keys[0]];
     let mesh;
@@ -76,20 +78,14 @@ export function buildCoupling({ M, CAP }, typeId = 'FAD') {
     parent.add(mesh);
     parts[id].meshes.push(mesh);
     pickables.push(mesh);
-    if (cap && CAP[keys[0]]) {
-      let c;
-      if (instances) {
-        c = new THREE.InstancedMesh(geo, CAP[keys[0]], instances.length);
-        c.instanceMatrix = mesh.instanceMatrix;
-        c.computeBoundingSphere();
-      } else c = new THREE.Mesh(geo, CAP[keys[0]]);
-      c.userData.componentId = id;
-      c.userData.isCap = true;
+    if (cap && keys[0] === 'oil') {
+      const c = new THREE.Mesh(geo, CAP.oil);
+      Object.assign(c.userData, { componentId: id, isCap: true });
       c.visible = false;
       mesh.add(c);
       parts[id].caps.push(c);
       pickables.push(c);
-    }
+    } else if (cap && CAP[keys[0]]) pickables.push(fill.addSolid(mesh, id, CAP[keys[0]].color.getHex()));
     if (edges) {
       const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 28), edgeMat);
       l.raycast = () => {};
@@ -120,7 +116,8 @@ export function buildCoupling({ M, CAP }, typeId = 'FAD') {
   // turbine blades (integral with 101)
   const nT = GEO.turbineBlades;
   const tBlade = bladeGeometry({ xc, Rm, R: a + 2, gap: 3, t: GEO.bladeT, side: -1 });
-  add('blades101', tBlade, 'castAlBlade', { instances: Array.from({ length: nT }, (_, i) => rotX((360 * i) / nT)) });
+  // blades are not cut (like ribs in a drawing); otherwise a whole blade would flash up each time it passes the plane
+  add('blades101', tBlade, 'castAlBlade', { cap: false, instances: Array.from({ length: nT }, (_, i) => rotX((360 * i) / nT)) });
 
   // ───────────── 105 pump impeller (inner blade wheel) ─────────────
   const pumpGeo = revolve(P(
@@ -132,7 +129,7 @@ export function buildCoupling({ M, CAP }, typeId = 'FAD') {
   add('wheel105', pumpGeo, 'castAl');
   const nP = GEO.pumpBlades;
   const pBlade = bladeGeometry({ xc, Rm, R: a + 2, gap: 3, t: GEO.bladeT, side: 1 });
-  add('wheel105', pBlade, 'castAlBlade', { instances: Array.from({ length: nP }, (_, i) => rotX((360 * i) / nP + 3)) });
+  add('wheel105', pBlade, 'castAlBlade', { cap: false, instances: Array.from({ length: nP }, (_, i) => rotX((360 * i) / nP + 3)) });
 
   // ───────────── 102 cover ─────────────
   // FAD: the cover hub carries the cams of the add-on coupling. FVD/FND: plain hub with the shaft seal.
@@ -233,7 +230,7 @@ export function buildCoupling({ M, CAP }, typeId = 'FAD') {
   const fpCore = new THREE.CylinderGeometry(4.2, 4.2, 2.2, 24).translate(118, 233, 0);
   const fuseCore = add('fusePlug', fpCore, 'fusible');
 
-  let delayOil = null;
+  let delayOil = null, holeViews = null;
   if (isFAD) buildFadOutput();
   else {
     buildDelayChamber();
@@ -304,20 +301,25 @@ export function buildCoupling({ M, CAP }, typeId = 'FAD') {
     const hole = new THREE.CylinderGeometry(3.4, 3.4, len, 16);
     hole.rotateZ(-Math.atan2(x1 - x0, r1 - r0));
     hole.translate((x0 + x1) / 2, (r0 + r1) / 2, 0);
-    add('holes', hole, 'blackOxide', { cap: false, shadow: false, instances: Array.from({ length: type.holes }, (_, i) => rotX((360 * i) / type.holes + 8)) });
+    const turning = add('holes', hole, 'blackOxide', { cap: false, shadow: false, instances: Array.from({ length: type.holes }, (_, i) => rotX((360 * i) / type.holes + 8)) });
+    // in the cutaway one hole is turned into each cut face, as a section drawing shows it
+    const inSection = add('holes', hole.clone(), 'hole', { baked: true, shadow: false, rotor: 'section', instances: [rotX(0), rotX(90)] });
+    holeViews = { turning, inSection };
 
     // oil waiting in the delay chamber: solid annulus, cut to the actual level in the shader, plus its free surface
     const [ri, ro, xa, xb] = fvd ? [62.5, 113.5, 124, 160] : [71.5, 115.5, 73, 144];
     const g = revolve(P([ri, xa], [ro, xa], [ro, xb], [ri, xb]), { segments: 120 });
     const oil = new THREE.Mesh(g, M.oilDelay);
-    const cap = new THREE.Mesh(g, CAP.oilDelay);
     const surf = new THREE.Mesh(cylX(1, xa, xb, 120, true), M.oilDelaySurface);
     oil.renderOrder = surf.renderOrder = 2;
-    cap.visible = false;
-    oil.add(cap);
-    parts.delayChamber.caps.push(cap);
     spin('delayChamber').add(oil, surf);
-    delayOil = { ri, ro, xa, xb, oil, surf };
+    // the same oil on the two cut faces (does not turn)
+    const face = new THREE.PlaneGeometry(xb - xa, ro - ri).translate((xa + xb) / 2, (ri + ro) / 2, 0.4);
+    const section = new THREE.Mesh(mergeGeometries([face, face.clone().applyMatrix4(rotX(90)).translate(0, 0.8, 0)]), M.oilDelaySection);
+    section.renderOrder = 2;
+    section.visible = false;
+    parts.delayChamber.slot.add(section);
+    delayOil = { ri, ro, xa, xb, oil, surf, section };
   }
 
   /** N-EUPEX D 180. `dx` = free end of hub part 2, `S` = gap between part 2/3 and the pocket part. */
@@ -381,6 +383,9 @@ export function buildCoupling({ M, CAP }, typeId = 'FAD') {
 
   function setCaps(on) {
     for (const id in parts) for (const c of parts[id].caps) c.visible = on;
+    fill.setVisible(on);
+    if (holeViews) { holeViews.turning.visible = !on; holeViews.inSection.visible = on; }
+    if (delayOil) delayOil.section.userData.on = on;
   }
   function setEdges(opacity) {
     edgeMat.opacity = opacity;
@@ -395,7 +400,7 @@ export function buildCoupling({ M, CAP }, typeId = 'FAD') {
     return p.slot.localToWorld(out);
   }
 
-  return { type, root, parts, pickables, update, setCaps, setEdges, anchorWorld, oilMesh, delayOil, fuseCore, edgeMat };
+  return { type, root, sectionPlanes: fill.planes, highlightSection: fill.highlight, parts, pickables, update, setCaps, setEdges, anchorWorld, oilMesh, delayOil, fuseCore, edgeMat };
 }
 
 /** Return holes in the coordinates of the size-395 blade-wheel unit: [x, r] in the delay chamber → in the working chamber. */
@@ -410,9 +415,9 @@ export function createCouplingSet(materials, first = 'FAD') {
   function setType(id) {
     if (!built[id]) {
       built[id] = buildCoupling(materials, id);
-      root.add(built[id].root);
+      root.add(built[id].root, built[id].sectionPlanes);
     }
-    for (const key in built) built[key].root.visible = key === id;
+    for (const key in built) { built[key].root.visible = key === id; if (key !== id) built[key].setCaps(false); }
     cur = built[id];
     return cur;
   }
@@ -426,6 +431,7 @@ export function createCouplingSet(materials, first = 'FAD') {
     update: (o) => cur.update(o),
     setCaps: (on) => cur.setCaps(on),
     setEdges: (o) => cur.setEdges(o),
+    highlightSection: (id) => cur.highlightSection(id),
     anchorWorld: (id, out) => cur.anchorWorld(id, out),
   };
 }

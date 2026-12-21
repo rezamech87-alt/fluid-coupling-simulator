@@ -266,7 +266,7 @@ export function createOilFlow({ M, CAP, seed = 7 }) {
     mat.needsUpdate = true;
   };
   for (const mat of [M.oil, CAP.oil, sectionMat]) cutToLevel(mat, oilUniforms);
-  for (const mat of [M.oilDelay, CAP.oilDelay]) cutToLevel(mat, delayUniforms);
+  for (const mat of [M.oilDelay, M.oilDelaySection]) cutToLevel(mat, delayUniforms);
 
   /** Share of an annulus (radii ri … ro, axis horizontal) that lies below height h; and its inverse. */
   const segment = (R, h) => { const c = Math.max(-1, Math.min(1, h / R)); return R * R * (Math.PI - Math.acos(c) + c * Math.sqrt(1 - c * c)); };
@@ -476,16 +476,18 @@ export function createOilFlow({ M, CAP, seed = 7 }) {
     delayUniforms.uRin.value = rin;
     delayUniforms.uLevel.value = THREE.MathUtils.lerp(annulusLevel(d.ri, d.ro, share) / 1000, 1, spinUp);
     d.oil.visible = share > 0.01;
+    d.section.visible = d.oil.visible && !!d.section.userData.on;
     d.surf.visible = d.oil.visible && spinUp > 0.95;
     d.surf.scale.set(1, rin, rin);
 
     const outflow = sim.q > 0.002 && sim.q < 0.9999 && spinUp > 0.5 && state.showParticles ? Math.sqrt(sim.q) : 0;
-    if (!outflow) return;
+    if (!outflow || !(d.section.userData.on || M.paint.opacity < 0.5)) return; // hidden behind a closed housing
     drops.visible = true;
     const p = dg.attributes.position, al = dg.attributes.aAlpha, n = cpl.type.holes;
     for (let i = 0; i < ND; i++) {
       dropS[i] = (dropS[i] + dt * 0.55 * (0.4 + 0.6 * outflow) * (0.8 + 0.4 * jitter[i])) % 1;
-      const f = dropS[i], th = thOuter + (TAU * (i % n)) / n + THREE.MathUtils.degToRad(8);
+      // cutaway: the drops run through the two holes shown in the cut faces
+      const f = dropS[i], th = d.section.userData.on ? (i % 2) * Math.PI / 2 : thOuter + (TAU * (i % n)) / n + THREE.MathUtils.degToRad(8);
       const x = HOLE.from[0] + (HOLE.to[0] - HOLE.from[0]) * f, rr = HOLE.from[1] + (HOLE.to[1] - HOLE.from[1]) * f + (jitter[i] - 0.5) * 3;
       p.setXYZ(i, x, rr * Math.cos(th), rr * Math.sin(th));
       al.setX(i, Math.sin(Math.PI * f) ** 0.5 * 0.95);

@@ -19,7 +19,9 @@ class ScenePass extends Pass {
     super();
     this.scene = scene;
     this.camera = camera;
-    this.target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
+    this.target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true });
+    this.target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedInt248Type);
+    this.target.depthTexture.format = THREE.DepthStencilFormat; // the stencil fills the cut faces
     this.quad = new FullScreenQuad(new THREE.MeshBasicMaterial({ map: this.target.texture, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
   }
   setSize(w, h) { this.target.setSize(w, h); }
@@ -112,12 +114,23 @@ export function createStage(canvas, labelHost, { capture = false } = {}) {
 
   const labels = new CSS2DRenderer({ element: labelHost });
 
-  const view = { w: 1, h: 1 };
+  const view = { w: 1, h: 1, shift: 0 };
+  /** Move the picture sideways (px), e.g. to keep the coupling clear of the part information. */
+  function setShift(px) {
+    if (Math.abs(px - view.shift) < 0.25) return;
+    view.shift = px;
+    applyView();
+  }
+  function applyView() {
+    camera.aspect = view.w / view.h;
+    if (view.shift) camera.setViewOffset(view.w, view.h, -view.shift, 0, view.w, view.h);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  }
   function resize(w, h) {
     view.w = Math.max(1, w); view.h = Math.max(1, h);
     renderer.setSize(view.w, view.h, false);
-    camera.aspect = view.w / view.h;
-    camera.updateProjectionMatrix();
+    applyView();
     composer.setSize(view.w, view.h);
     labels.setSize(view.w, view.h);
   }
@@ -130,5 +143,5 @@ export function createStage(canvas, labelHost, { capture = false } = {}) {
     labels.render(scene, camera);
   }
 
-  return { renderer, scene, camera, controls, composer, gtao, bokeh, labels, resize, setQuality, render, get aspect() { return view.w / view.h; }, floor };
+  return { renderer, scene, camera, controls, composer, gtao, bokeh, labels, resize, setQuality, setShift, render, get shift() { return view.shift; }, get aspect() { return view.w / view.h; }, floor };
 }

@@ -169,6 +169,12 @@ function step(dt) {
   if (uiTimer > 0.08 || CAPTURE) { uiTimer = 0; ui.update(r); }
   if (!CAPTURE && !cine.st.active && chartTimer > 0.1) { chartTimer = 0; charts.draw(); }
 
+  // make room for the part information on the left
+  const card = document.getElementById('infoCard');
+  const shift = !card.hidden && !cine.st.active && stageEl.clientWidth > 700 ? 0.13 * stageEl.clientWidth : 0;
+  stage.setShift(Math.abs(shift - stage.shift) < 0.5 ? shift : stage.shift + (shift - stage.shift) * (1 - Math.exp(-6 * dt)));
+
+  view.spreadLabels(stageEl.clientWidth, stageEl.clientHeight);
   stage.render();
   flow.keepMarkersClear(stageEl, LABEL_OBSTACLES);
   frameCount++;

@@ -1,6 +1,6 @@
 import { t, fmt } from './i18n.js';
 import { torqueAtSlip, compareStartups } from '../sim/physics.js';
-import { MODEL, TN, COUPLING_TYPES, TYPE_IDS } from '../data/fludexData.js';
+import { MODEL, TN, TYPE_IDS } from '../data/fludexData.js';
 
 /**
  * One canvas chart at a time, synchronised with the simulation clock. History is sampled at 20 Hz of simulation time;
@@ -288,7 +288,7 @@ export function createCharts(canvas, history, getState) {
   }
   /** Explanation under the chart. */
   function note() {
-    if (current === 'ts') return t(COUPLING_TYPES[getState().type].sim.delayShare ? 'cn.tsDelay' : 'cn.ts');
+    if (current === 'ts') { const s = getState(); return t(s.fillTotal - s.fill > 0.004 ? 'cn.tsDelay' : 'cn.ts'); }
     if (current === 'compare') return t('cn.compare');
     if (current === 'startup') return t('cn.startup');
     return '';

@@ -153,10 +153,10 @@ export function createViewController({ stage, coupling, mats, flow, drivetrain, 
     ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, stage.camera);
     const hits = raycaster.intersectObjects(coupling.pickables, false);
+    const cutFace = st.cut > 0.95 && st.opacity > 0.9 ? pickCutFace(hits) : null;
+    if (cutFace) return cutFace;
     for (const h of hits) {
-      let o = h.object, vis = true;
-      while (o) { if (!o.visible) { vis = false; break; } o = o.parent; }
-      if (!vis) continue;
+      if (!shown(h.object)) continue;
       if (h.object.userData.isCap && st.cut < 0.05) continue;
       if (st.cut > 0.05 && clipped(h.point)) continue;
       const id = h.object.userData.componentId;
@@ -166,10 +166,39 @@ export function createViewController({ stage, coupling, mats, flow, drivetrain, 
     }
     return null;
   }
+  /**
+   * The part whose cut face lies under the pointer: a solid is cut there if, behind the point where the ray leaves the
+   * open quarter, it has more back faces than front faces.
+   */
+  function pickCutFace(hits) {
+    const { origin: o, direction: d } = raycaster.ray;
+    const c = mats.cutPlanes[0].constant;
+    const tY = d.y < 0 ? (c - o.y) / d.y : Infinity, tZ = d.z < 0 ? (c - o.z) / d.z : Infinity;
+    const tOut = Math.min(tY, tZ);
+    const y = o.y + d.y * tOut, z = o.z + d.z * tOut;
+    if (!Number.isFinite(tOut) || tOut <= 0 || y < c - 1e-6 || z < c - 1e-6) return null;
+    const sum = new Map();
+    for (const h of hits) {
+      const { componentId: id, isCap, order } = h.object.userData;
+      if (clipped(h.point) || id === 'chamber' || !shown(h.object)) continue;
+      if (h.distance < tOut - 1e-6) { if (!isCap) return null; continue; } // something stands in front of the cut
+      const key = isCap ? h.object.parent : h.object;
+      const s = sum.get(key) || { id, n: 0, order: 0 };
+      s.n += isCap ? 1 : -1;
+      if (isCap) s.order = order;
+      sum.set(key, s);
+    }
+    let best = null;
+    for (const s of sum.values()) if (s.n > 0 && s.order > 0 && (!best || s.order > best.order)) best = s;
+    return best?.id ?? null;
+  }
+  const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+
   function highlight(id) {
     for (const [mesh, mat] of saved) mesh.material = mat;
     saved.clear();
     highlighted = id;
+    coupling.highlightSection(id);
     if (!id) return;
     for (const mesh of coupling.parts[id].meshes) {
       const orig = mesh.material;
@@ -256,9 +285,32 @@ export function createViewController({ stage, coupling, mats, flow, drivetrain, 
     }
   }
 
+  /** Lift labels that would cover each other; a thin line still leads down to the part. Call before drawing. */
+  const pv = new THREE.Vector3();
+  function spreadLabels(w, h) {
+    const list = [];
+    for (const o of labelObjs) {
+      if (!o.visible) continue;
+      const d = o.userData, text = o.element.textContent;
+      if (d.text !== text || !d.w) { d.text = text; d.w = o.element.offsetWidth; d.h = o.element.offsetHeight; }
+      pv.copy(o.position).project(stage.camera);
+      list.push({ o, x: (pv.x * 0.5 + 0.5) * w, y: (0.5 - pv.y * 0.5) * h, w: d.w || 120, h: d.h || 22 });
+    }
+    list.sort((p, q) => p.x - q.x);
+    const placed = [];
+    for (const l of list) {
+      let y = l.y, hit;
+      while ((hit = placed.find((p) => Math.abs(p.x - l.x) < (p.w + l.w) / 2 + 4 && Math.abs(p.y - y) < (p.h + l.h) / 2 + 3))) y = hit.y - (hit.h + l.h) / 2 - 3.5;
+      placed.push({ ...l, y });
+      const lift = l.y - y;
+      l.o.center.set(0.5, 0.5 + lift / l.h);
+      l.o.element.style.setProperty('--lead', `${Math.max(0, lift - l.h / 2)}px`);
+    }
+  }
+
   buildLabels();
   const api = {
-    st, onTypeChange, camFor, setMode, setUserOpacity, flyTo, pick, highlight, update, refreshLabelText, CAM,
+    st, onTypeChange, camFor, setMode, setUserOpacity, flyTo, pick, highlight, update, refreshLabelText, spreadLabels, CAM,
     get highlighted() { return highlighted; },
     setLabels(on) { st.labels = on; },
     get drivetrainVis() { return dtVis; },

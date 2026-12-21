@@ -151,7 +151,8 @@ export function createPhysics(typeId = 'FAD') {
     }
     // stall detection & optional external monitoring (scenario E)
     const n1 = rad2rpm(st.w1), n2 = rad2rpm(st.w2);
-    if (n1 > 300 && n2 < 0.1 * n1) st.stallTime += dt; else st.stallTime = 0;
+    // stalled = the output stands still; a slow soft start (FVD, FND) already turns and is no fault
+    if (n1 > 300 && n2 < 15) st.stallTime += dt; else st.stallTime = 0;
     if (st.monitoring && st.motorOn && (st.temp >= MODEL.monitorTripTemp || st.stallTime > 12)) {
       st.motorOn = false;
       st.tripped = true;
