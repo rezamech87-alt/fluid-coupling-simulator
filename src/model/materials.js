@@ -156,11 +156,21 @@ export function createMaterials(renderer) {
     })),
   };
 
+  // Oil waiting in the delay chamber (FVD, FND): own level, so own material
+  M.oilDelay = clip(M.oil.clone());
+  M.oilDelay.opacity = 0.6;
+  M.oilDelaySurface = clip(M.oil.clone());
+  M.oilDelaySurface.opacity = 0.75;
+  M.oilDelaySurface.side = THREE.DoubleSide;
+
+  M.oilDelaySection = new THREE.MeshBasicMaterial({ color: 0xe8940c, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+  M.hole = M.blackOxide;
+
   // Dedicated copies so the housing interior can fade independently of the pump wheel (transparent view)
   M.castAlHousing = clip(M.castAl.clone());
   M.castAlHousing.clippingPlanes = cutPlanes;
 
-  // Section caps (cutaway): back faces seen through the cut are drawn as flat "cut surface" colours.
+  // Colours of the cut faces (filled in sectionFill.js). Only the oil still uses these as materials.
   const cap = (color) => {
     const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
     m.clippingPlanes = cutPlanes;
@@ -169,8 +179,8 @@ export function createMaterials(renderer) {
   };
   const CAP = {
     paint: cap(0xb3322a),       // red-painted cut faces, as on exhibition cutaway models
-    castAl: cap(0xc9a29b),
-    castAlBlade: cap(0xc9a29b),
+    castAl: cap(0xbcc6ce),      // inner wheel: light grey, so it reads apart from the red housing
+    castAlBlade: cap(0xbcc6ce),
     steel: cap(0x9aa1aa),
     steelPolished: cap(0x9aa1aa),
     castIron: cap(0x7b5550),
@@ -184,10 +194,12 @@ export function createMaterials(renderer) {
     seal: cap(0x2e3136),
     oil: cap(0xc7780f),
   };
-  CAP.castAlHousing = CAP.castAl;
+  CAP.castAlHousing = CAP.paint; // belongs to the housing
   CAP.oil.transparent = true;
   CAP.oil.opacity = 0.55;
   CAP.oil.depthWrite = false;
+
+  CAP.hole = cap(0x26313b);
 
   return { M, CAP, cutPlanes };
 }

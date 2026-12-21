@@ -3,65 +3,64 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
-    <title>Hydrodynamic Fluid Coupling Simulator</title>
-    <meta name="claude:search" content="Interactive 3D simulator of a hydrodynamic fluid coupling, an independent educational model inspired by the FAD type. Visitors start the motor, change load, speed and oil filling, and watch slip, torque, power, efficiency and oil temperature update live with charts. Dark graphite interface with cutaway, transparent, exploded, oil-flow and drivetrain views plus a guided presentation." />
-    <meta name="description" content="Independent educational 3D simulation of a hydrodynamic fluid coupling (FAD type, inspired by Flender FLUDEX): cutaway, exploded, transparent and flow views, live operating model and charts." />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230b58a8'/><circle cx='16' cy='16' r='8' fill='none' stroke='%23ffb347' stroke-width='3'/></svg>" />
+    <meta name="color-scheme" content="light" />
+    <title>Fluid Coupling Simulator</title>
+    <meta name="claude:search" content="Interactive 3D simulator of hydrodynamic fluid couplings, an independent educational model inspired by the types FAD, FVD (delay chamber) and FND (large delay chamber). Visitors start the motor, change load, speed and oil filling, and watch the operating point move on the torque-slip curve with live speeds, torques, powers and oil temperature. Light catalogue-style interface with cutaway, transparent, exploded, oil-flow and drivetrain views plus a guided presentation." />
+    <meta name="description" content="Independent educational 3D simulation of hydrodynamic fluid couplings (types FAD, FVD and FND, inspired by Flender FLUDEX): cutaway, exploded, transparent and flow views, soft start with delay chamber, live operating model and charts." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='3' y='2' width='26' height='28' rx='4' fill='%230b58a8'/><circle cx='16' cy='16' r='9' fill='%23e08e12'/><path d='M16 2v28' stroke='%23fff' stroke-width='2.5'/></svg>" />
   </head>
   <body>
     <div id="app">
-      <canvas id="viewport" aria-label="3D view of a hydrodynamic fluid coupling"></canvas>
-      <div id="labels" class="labels-layer"></div>
-
       <header class="topbar">
-        <div class="brand">
-          <span class="brand-mark" aria-hidden="true"></span>
-          <div class="brand-text">
-            <div class="brand-title" data-i18n="title"></div>
-            <div class="brand-sub" data-i18n="subtitle"></div>
-          </div>
-        </div>
-        <nav class="modebar" id="modebar" aria-label="Visualization mode"></nav>
+        <h1 class="app-title" data-i18n="title"></h1>
+        <nav class="modebar" id="modebar" data-i18n-label="viewModes"></nav>
         <div class="top-actions">
-          <div class="seg" id="langSeg" role="group" aria-label="Language">
+          <div class="seg" id="langSeg" role="group" aria-label="Language / Sprache">
             <button data-lang="en">EN</button><button data-lang="de">DE</button>
           </div>
-          <button class="btn ghost" id="btnCharts" data-i18n="charts"></button>
-          <button class="btn accent" id="btnPresent" data-i18n="present"></button>
-          <button class="btn ghost icon" id="btnFull" data-i18n-title="fullscreen" aria-label="Fullscreen">⛶</button>
+          <button class="btn" id="btnPanel" aria-expanded="false" aria-controls="panel" data-i18n="settings"></button>
+          <button class="btn" id="btnPresent" data-i18n="present"></button>
+          <button class="btn icon" id="btnFull" data-i18n-title="fullscreen" data-i18n-label="fullscreen">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
+          </button>
         </div>
       </header>
 
-      <section class="hud" id="hud" aria-live="off"></section>
-      <section class="flow-legend" id="flowLegend" hidden></section>
-      <div class="alerts" id="alerts"></div>
-
-      <aside class="panel" id="panel" aria-label="Control panel"></aside>
-
-      <section class="dash" id="dash" aria-label="Live engineering charts">
-        <div class="dash-head">
-          <span class="dash-title" data-i18n="charts"></span>
-          <span class="tag tag-A" data-i18n="chartsNote"></span>
-          <button class="btn ghost small" id="dashToggle">▾</button>
+      <main class="stage" id="stage">
+        <canvas id="viewport" data-i18n-label="viewportLabel"></canvas>
+        <div id="labels" class="labels-layer"></div>
+        <div class="overlay-left" id="overlayLeft">
+          <section class="type-plate" id="typePlate"></section>
+          <section class="info-card" id="infoCard" hidden></section>
         </div>
-        <div class="dash-grid" id="charts"></div>
-      </section>
+        <div class="alerts" id="alerts" role="status"></div>
+        <section class="flow-legend" id="flowLegend" hidden></section>
+        <section class="plug-inset" id="plugInset" hidden></section>
+        <div class="hint" id="hint" data-i18n="hint"></div>
 
-      <section class="info-card" id="infoCard" hidden></section>
-      <section class="plug-inset" id="plugInset" hidden></section>
+        <div class="caption" id="caption" hidden><div class="cap-1"></div><div class="cap-2"></div></div>
+        <div class="title-card" id="titleCard" hidden>
+          <div class="tc-title" data-i18n="titleLong"></div>
+          <div class="tc-sub" id="tcSub"></div>
+          <div class="tc-disc" data-i18n="disclaimer"></div>
+        </div>
+        <div class="timeline" id="timeline"><div></div></div>
+      </main>
 
-      <div class="caption" id="caption" hidden><div class="cap-1"></div><div class="cap-2"></div></div>
-      <div class="title-card" id="titleCard" hidden>
-        <div class="tc-mark"></div>
-        <div class="tc-title" data-i18n="title"></div>
-        <div class="tc-sub">FAD 395 · N-EUPEX D</div>
-        <div class="tc-disc" data-i18n="disclaimer"></div>
-      </div>
-      <div class="timeline" id="timeline" hidden><div></div></div>
+      <aside class="side" id="side">
+        <section class="instrument" id="instrument">
+          <div class="chart-head">
+            <select id="chartSel" data-i18n-label="chooseChart"></select>
+          </div>
+          <canvas id="chart"></canvas>
+          <p class="chart-note" id="chartNote"></p>
+        </section>
+        <section class="readout" id="hud"></section>
+      </aside>
 
+      <section class="strip" id="strip"></section>
+      <aside class="drawer" id="panel" hidden></aside>
       <footer class="disclaimer-bar"><span data-i18n="disclaimer"></span></footer>
-      <div class="hint" id="hint" data-i18n="hint"></div>
       <div class="loading" id="loading"><div class="spinner"></div><span data-i18n="loading"></span></div>
     </div>
     <script type="module" src="/src/main.js"></script>

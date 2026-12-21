@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getLang } from '../ui/i18n.js';
-import { MODEL } from '../data/fludexData.js';
+import { MODEL, COUPLING_TYPES } from '../data/fludexData.js';
+import { TYPE_CAM } from '../views/viewController.js';
 
 /**
  * Cinematic presentation: a deterministic 82 s timeline (time-scalable for video export).
@@ -9,17 +10,30 @@ import { MODEL } from '../data/fludexData.js';
  */
 export const BASE_DURATION = 82;
 
+/** Texts per scene. A function gets the coupling type ({ id, size, … }) and whether it has a delay chamber. */
 const CAPTIONS = {
-  s1: { en: ['Hydrodynamic fluid coupling', 'FAD type · size 395 · with N-EUPEX D add-on coupling'], de: ['Hydrodynamische Strömungskupplung', 'Bauart FAD · Größe 395 · mit N-EUPEX-D-Anbaukupplung'] },
-  s2: { en: ['Cast aluminium housing, bolted flange joint', 'Hollow shaft on the motor side · flexible N-EUPEX coupling on the output side'], de: ['Gehäuse aus Aluminiumguss, verschraubte Flanschverbindung', 'Hohlwelle auf der Motorseite · elastische N-EUPEX-Kupplung auf der Abtriebsseite'] },
-  s3: { en: ['Exploded view in assembly order', 'Pump impeller (105) on the hollow shaft — turbine runner integral with housing (101)'], de: ['Explosionsdarstellung in Montagereihenfolge', 'Pumpenrad (105) auf der Hohlwelle — Turbinenrad im Gehäuse (101) integriert'] },
-  s4: { en: ['Cutaway', 'Two radially bladed wheels in one oil-filled working chamber — no mechanical connection'], de: ['Schnittmodell', 'Zwei radial beschaufelte Räder in einem ölgefüllten Arbeitsraum — ohne mechanische Verbindung'] },
-  s5: { en: ['Motor start', 'The pump impeller runs up with the motor — slip is 100 % at the first instant'], de: ['Motorstart', 'Das Pumpenrad läuft mit dem Motor hoch — im ersten Moment beträgt der Schlupf 100 %'] },
-  s6: { en: ['Soft start of the driven machine', 'Oil circulation builds up and the turbine runner accelerates gradually'], de: ['Sanfter Anlauf der Arbeitsmaschine', 'Die Ölzirkulation baut sich auf, das Turbinenrad beschleunigt allmählich'] },
-  s7: { en: ['Contact-free torque transmission (Föttinger principle)', 'Circulation needs a speed difference: ≈ 2 % slip at rated load'], de: ['Berührungslose Drehmomentübertragung (Föttinger-Prinzip)', 'Zirkulation braucht eine Drehzahldifferenz: ≈ 2 % Schlupf bei Nennlast'] },
-  s8: { en: ['Increased load → overload', 'Slip and losses rise; at blocked output all input power becomes heat — the drive must be shut down'], de: ['Erhöhte Last → Überlast', 'Schlupf und Verluste steigen; bei blockiertem Abtrieb wird die gesamte Leistung zu Wärme — der Antrieb muss abschalten'] },
-  s9: { en: ['In the drivetrain', 'Motor → fluid coupling → gear unit → belt conveyor'], de: ['Im Antriebsstrang', 'Motor → Strömungskupplung → Getriebe → Gurtförderer'] },
-  s10: { en: ['Fluid coupling FAD 395', 'Independent educational simulation inspired by Flender FLUDEX — not an official Flender tool'], de: ['Strömungskupplung FAD 395', 'Unabhängige Lernsimulation, inspiriert von Flender FLUDEX — kein offizielles Flender-Werkzeug'] },
+  s1: (ty) => ({
+    en: ['Hydrodynamic fluid coupling', `Type ${ty.id}, size ${ty.size}, with N-EUPEX D add-on coupling`],
+    de: ['Hydrodynamische Strömungskupplung', `Bauart ${ty.id}, Größe ${ty.size}, mit N-EUPEX-D-Anbaukupplung`],
+  }),
+  s2: (ty) => ({
+    FAD: { en: ['The motor drives the hollow shaft', 'The cast aluminium housing belongs to the output side. The flexible coupling sits between housing and gear unit.'], de: ['Der Motor treibt die Hohlwelle', 'Das Gehäuse aus Aluminiumguss gehört zur Abtriebsseite. Die elastische Kupplung sitzt zwischen Gehäuse und Getriebe.'] },
+    FVD: { en: ['The motor drives the housing', 'The torque enters through the flexible coupling and the delay chamber (115).'], de: ['Der Motor treibt das Gehäuse', 'Das Drehmoment kommt über die elastische Kupplung und die Verzögerungskammer (115).'] },
+    FND: { en: ['The motor drives the housing', 'The hub carrier (120) sits on the motor shaft. Its hollow body is the large delay chamber.'], de: ['Der Motor treibt das Gehäuse', 'Der Nabenträger (120) sitzt auf der Motorwelle. Sein hohler Körper ist die große Verzögerungskammer.'] },
+  }[ty.id]),
+  s3: (ty) => (ty.id === 'FAD'
+    ? { en: ['Exploded view in assembly order', 'Pump wheel (105) on the hollow shaft, turbine blades cast into the housing (101)'], de: ['Explosionsdarstellung in Montagereihenfolge', 'Pumpenrad (105) auf der Hohlwelle, Turbinenschaufeln im Gehäuse (101) angegossen'] }
+    : { en: ['Exploded view in assembly order', 'Pump blades cast into the housing (101), turbine wheel (105) on the output shaft (106)'], de: ['Explosionsdarstellung in Montagereihenfolge', 'Pumpenschaufeln im Gehäuse (101) angegossen, Turbinenrad (105) auf der Abtriebswelle (106)'] }),
+  s4: () => ({ en: ['Two bladed wheels in one oil-filled chamber', 'There is no mechanical connection between them.'], de: ['Zwei Schaufelräder in einem ölgefüllten Raum', 'Zwischen ihnen gibt es keine mechanische Verbindung.'] }),
+  s5: (ty, delay) => (delay
+    ? { en: ['Motor start', 'Part of the oil still waits in the delay chamber, so the torque begins low.'], de: ['Motorstart', 'Ein Teil des Öls wartet noch in der Verzögerungskammer. Das Drehmoment beginnt daher klein.'] }
+    : { en: ['Motor start', 'The pump wheel runs up with the motor. At the first instant the slip is 100 %.'], de: ['Motorstart', 'Das Pumpenrad läuft mit dem Motor hoch. Im ersten Moment beträgt der Schlupf 100 %.'] }),
+  s6: (ty, delay) => (delay
+    ? { en: ['The oil returns slowly', 'It flows through small holes into the working chamber, and the torque rises.'], de: ['Das Öl läuft langsam zurück', 'Es fließt durch kleine Bohrungen in den Arbeitsraum, und das Drehmoment steigt.'] }
+    : { en: ['Soft start of the driven machine', 'Oil circulation builds up and the turbine accelerates gradually.'], de: ['Sanfter Anlauf der Arbeitsmaschine', 'Die Ölzirkulation baut sich auf, die Turbine beschleunigt allmählich.'] }),
+  s7: () => ({ en: ['The oil carries the torque', 'It only circulates if the two speeds differ: about 2 % slip at rated load.'], de: ['Das Öl überträgt das Drehmoment', 'Es zirkuliert nur, wenn sich die Drehzahlen unterscheiden: etwa 2 % Schlupf bei Nennlast.'] }),
+  s8: () => ({ en: ['Overload and blocked output', 'Slip and losses rise. With a blocked output all input power becomes heat and the motor must be switched off.'], de: ['Überlast und blockierter Abtrieb', 'Schlupf und Verluste steigen. Bei blockiertem Abtrieb wird die gesamte Leistung zu Wärme, der Motor muss abschalten.'] }),
+  s9: () => ({ en: ['In the drivetrain', 'Motor, fluid coupling, gear unit and belt conveyor'], de: ['Im Antriebsstrang', 'Motor, Strömungskupplung, Getriebe und Gurtförderer'] }),
 };
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -45,7 +59,7 @@ const BLEND = 1.4;
 
 export function createCinematic(ctx) {
   const { stage, view, physics, flow, ui } = ctx;
-  const st = { active: false, t: 0, duration: BASE_DURATION, fired: new Set(), exposure: stage.renderer.toneMappingExposure, aspectK: 1 };
+  const st = { active: false, t: 0, duration: BASE_DURATION, fired: new Set(), aspectK: 1 };
 
   const EVENTS = [
     [0, () => {
@@ -67,7 +81,9 @@ export function createCinematic(ctx) {
     [28.5, () => { view.setMode('cutaway', { camera: false }); ui.caption('s4'); }],
     [33, () => {
       physics.reset();
-      Object.assign(physics.st, { loadPct: 85, J2: 45, fillSet: 0.8, fill: 0.8, nSet: MODEL.n_N });
+      // types with a delay chamber start more slowly: a lighter load keeps the run-up within the scene
+      const J2 = COUPLING_TYPES[physics.st.type].sim.delayShare > 0 ? 22 : 45;
+      Object.assign(physics.st, { loadPct: 85, J2, fillSet: 0.8, fill: 0.8, nSet: MODEL.n_N });
       physics.start();
       ui.onStart?.();
       flow.state.mode = 'amber';
@@ -93,8 +109,8 @@ export function createCinematic(ctx) {
   ];
 
   function captionText(key) {
-    const c = CAPTIONS[key];
-    return c ? c[getLang()] : null;
+    const ty = COUPLING_TYPES[physics.st.type];
+    return CAPTIONS[key]?.(ty, ty.sim.delayShare > 0)[getLang()] ?? null;
   }
 
   function shotAt(tb) {
@@ -122,14 +138,18 @@ export function createCinematic(ctx) {
     if (tb >= 57 && tb < 59.5) physics.st.loadPct = 100 + 70 * ss(Math.min(1, (tb - 57) / 2.3));
     // camera
     const shot = shotAt(Math.min(BASE_DURATION - 1e-3, tb));
-    const kd = st.aspectK;
+    const tc = TYPE_CAM[physics.st.type];
+    // scenes 25 … 66 s look at the cut, the others at the whole coupling; the drivetrain shot fits every type
+    const cut = THREE.MathUtils.smoothstep(tb, 24, 26) * (1 - THREE.MathUtils.smoothstep(tb, 65, 67));
+    const train = THREE.MathUtils.smoothstep(tb, 65, 67) * (1 - THREE.MathUtils.smoothstep(tb, 73.5, 75.5));
+    const whole = 1 - cut - train;
+    const kd = st.aspectK * (train + cut * (tc.dist.flow || 1) + whole * (THREE.MathUtils.lerp(tc.dist.external || 1, tc.dist.exploded || 1, THREE.MathUtils.smoothstep(tb, 16.5, 19))));
+    shot.target.x += cut * (tc.dx.flow || 0);
+    shot.pos.x += cut * (tc.dx.flow || 0);
     stage.camera.position.copy(shot.target).add(shot.pos.clone().sub(shot.target).multiplyScalar(kd));
     stage.controls.target.copy(shot.target);
     stage.camera.lookAt(shot.target);
     // light reveal and final fade
-    const fadeIn = ss(Math.min(1, tb / 3.5));
-    const fadeOut = 1 - ss(Math.min(1, Math.max(0, (tb - (BASE_DURATION - 1.6)) / 1.6)));
-    stage.renderer.toneMappingExposure = st.exposure * (0.04 + 0.96 * fadeIn) * (0.02 + 0.98 * fadeOut);
     // depth of field focus on the target
     stage.bokeh.uniforms.focus.value = stage.camera.position.distanceTo(shot.target);
     stage.bokeh.uniforms.aperture.value = 0.0012 * (stage.camera.position.distanceTo(shot.target) < 1 ? 1.4 : 1);
@@ -142,7 +162,6 @@ export function createCinematic(ctx) {
     st.t = 0;
     st.duration = duration;
     st.fired.clear();
-    st.exposure = 1.05;
     stage.controls.enabled = false;
     stage.controls.autoRotate = false;
     stage.setQuality({ ao: true, dof: true });
@@ -152,7 +171,6 @@ export function createCinematic(ctx) {
   function stop() {
     st.active = false;
     stage.controls.enabled = true;
-    stage.renderer.toneMappingExposure = 1.05;
     stage.setQuality({ ao: ui.aoEnabled?.() ?? true, dof: false });
     ui.caption(null);
     ui.titleCard(false);

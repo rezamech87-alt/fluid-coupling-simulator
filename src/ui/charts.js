@@ -1,15 +1,17 @@
 import { t, fmt } from './i18n.js';
-import { torqueAtSlip } from '../sim/physics.js';
-import { MODEL, TN } from '../data/fludexData.js';
+import { torqueAtSlip, compareStartups } from '../sim/physics.js';
+import { MODEL, TN, TYPE_IDS } from '../data/fludexData.js';
 
 /**
- * Lightweight canvas charts synchronised with the simulation clock.
- * History is sampled at 20 Hz of simulation time; time charts show a rolling 30 s window.
+ * One canvas chart at a time, synchronised with the simulation clock. History is sampled at 20 Hz of simulation time;
+ * time charts show a rolling 30 s window. Colours match the value table: graphite = in, green = out, red = lost.
  */
 const C = {
-  in: '#5aa9ff', out: '#ffb347', loss: '#ff5f57', load: '#9aa4b2', slip: '#c792ff', temp: '#ff8a3d',
-  grid: 'rgba(160,180,210,0.10)', axis: 'rgba(190,205,225,0.55)', text: '#a9b6c7', plug: '#ff4d4d', cont: '#e8c547',
+  in: '#1b2732', out: '#0a8472', loss: '#b3261e', load: '#7a8894', slip: '#0b58a8', temp: '#c77800',
+  curve: '#0b58a8', family: '#c3cdd6', grid: '#e0e6ea', axis: '#7a8894', text: '#55636f', plug: '#b3261e', cont: '#7a8894',
 };
+const FONT = '"Barlow Semi Condensed", "Barlow", "Segoe UI", sans-serif';
+export const CHARTS = ['ts', 'compare', 'startup', 'speed', 'torque', 'power', 'slip', 'temp'];
 const WINDOW = 30;
 
 export function createHistory() {
@@ -30,7 +32,7 @@ export function createHistory() {
     if (startup.active) {
       startup.pts.push([r.t - startup.t0, r.n1, r.n2]);
       const settled = r.n1 > 50 && Math.abs(r.n1 - r.n2) / r.n1 < 0.08 && r.t - startup.t0 > 2;
-      if (settled || r.t - startup.t0 > 40 || !r.motorOn) {
+      if (settled || r.t - startup.t0 > 100 || !r.motorOn) {
         if (settled) for (let i = 0; i < 20; i++) startup.pts.push([r.t - startup.t0 + i * 0.05, r.n1, r.n2]);
         startup.active = false;
         startup.done = startup.pts;
@@ -70,38 +72,43 @@ function niceMax(v) {
   return 10 * p;
 }
 
-function frame(g, w, h, { x0, x1, y0, y1, xLabel, yUnit, yTicks = 4, xTicks = 6, xFmt = (v) => fmt(v, 0) }) {
-  const L = 40, R = 8, T = 22, B = 18;
+/** Axes. Scales can be warped: `xMap` maps a value to 0 … 1. */
+function frame(g, w, h, { x0 = 0, x1 = 1, y0, y1, xLabel, yUnit, yTicks = 4, xTicks = 5, xVals, xMap, xFmt = (v) => fmt(v, 0), yDigits }) {
+  const L = 42, R = 14, T = 26, B = 36;
   const pw = w - L - R, ph = h - T - B;
-  const X = (x) => L + ((x - x0) / (x1 - x0)) * pw;
+  const X = xMap ? (x) => L + xMap(x) * pw : (x) => L + ((x - x0) / (x1 - x0)) * pw;
   const Y = (y) => T + ph - ((y - y0) / (y1 - y0)) * ph;
-  g.font = '10px "JetBrains Mono", ui-monospace, monospace';
-  g.fillStyle = C.text;
-  g.strokeStyle = C.grid;
+  g.font = `12.5px ${FONT}`;
   g.lineWidth = 1;
+  g.fillStyle = C.text;
   for (let i = 0; i <= yTicks; i++) {
-    const v = y0 + ((y1 - y0) * i) / yTicks, y = Y(v);
+    const v = y0 + ((y1 - y0) * i) / yTicks, y = Math.round(Y(v)) + 0.5;
+    g.strokeStyle = C.grid;
     g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke();
     g.textAlign = 'right';
-    g.fillText(fmt(v, Math.abs(y1 - y0) < 10 ? 1 : 0), L - 4, y + 3);
+    g.fillText(fmt(v, yDigits ?? (Math.abs(y1 - y0) < 10 ? 1 : 0)), L - 6, y + 4);
   }
-  for (let i = 0; i <= xTicks; i++) {
-    const v = x0 + ((x1 - x0) * i) / xTicks, x = X(v);
-    g.beginPath(); g.moveTo(x, T); g.lineTo(x, T + ph); g.stroke();
+  const ticks = xVals || Array.from({ length: xTicks + 1 }, (_, i) => x0 + ((x1 - x0) * i) / xTicks);
+  for (const v of ticks) {
+    const x = Math.round(X(v)) + 0.5;
+    g.strokeStyle = C.axis;
+    g.beginPath(); g.moveTo(x, T + ph); g.lineTo(x, T + ph + 4); g.stroke();
     g.textAlign = 'center';
-    g.fillText(xFmt(v), x, h - 5);
+    g.fillText(xFmt(v), x, T + ph + 17);
   }
   g.strokeStyle = C.axis;
-  g.beginPath(); g.moveTo(L, T); g.lineTo(L, T + ph); g.lineTo(L + pw, T + ph); g.stroke();
+  g.beginPath(); g.moveTo(L, T + ph + 0.5); g.lineTo(L + pw, T + ph + 0.5); g.stroke();
   g.textAlign = 'left';
-  g.fillText(yUnit, 4, 12);
-  if (xLabel) { g.textAlign = 'right'; g.fillStyle = 'rgba(141,154,171,0.85)'; g.fillText(xLabel, L + pw - 3, T + ph - 5); g.fillStyle = C.text; }
+  g.fillText(yUnit, 2, 13);
+  g.textAlign = 'right';
+  if (xLabel) g.fillText(xLabel, L + pw, h - 4);
   return { X, Y, L, T, pw, ph };
 }
 
-function line(g, X, Y, xs, ys, color, width = 1.6, dash) {
+function line(g, X, Y, xs, ys, color, width = 2, dash) {
   g.strokeStyle = color;
   g.lineWidth = width;
+  g.lineJoin = 'round';
   g.setLineDash(dash || []);
   g.beginPath();
   let started = false;
@@ -114,41 +121,45 @@ function line(g, X, Y, xs, ys, color, width = 1.6, dash) {
   g.setLineDash([]);
 }
 
-function legend(g, items, x, y) {
-  g.font = '10px Inter, system-ui, sans-serif';
-  g.textAlign = 'left';
-  let cx = x;
-  for (const [label, color, dashed] of items) {
-    g.strokeStyle = color;
-    g.lineWidth = 2;
-    g.setLineDash(dashed ? [4, 3] : []);
-    g.beginPath(); g.moveTo(cx, y - 3); g.lineTo(cx + 12, y - 3); g.stroke();
+/** Text with a paper-coloured halo, so it stays readable on top of lines. */
+function label(g, text, x, y, color, { align = 'left', size = 13, weight = 500 } = {}) {
+  g.font = `${weight} ${size}px ${FONT}`;
+  g.textAlign = align;
+  g.lineWidth = 4;
+  g.lineJoin = 'round';
+  g.strokeStyle = '#f8fafb';
+  g.strokeText(text, x, y);
+  g.fillStyle = color;
+  g.fillText(text, x, y);
+}
+
+/** "T" with a small lowered N (rated torque), followed by a text. */
+function labelN(g, rest, x, y, color, size = 13) {
+  label(g, 'T', x, y, color, { size });
+  const w = g.measureText('T').width;
+  label(g, 'N', x + w, y + 3, color, { size: size - 3 });
+  label(g, rest, x + w + g.measureText('N').width, y, color, { size });
+}
+
+function legend(g, items, w) {
+  g.font = `500 13px ${FONT}`;
+  let cx = w - 14;
+  for (const [text, color, dashed] of [...items].reverse()) {
+    const tw = g.measureText(text).width;
+    cx -= tw;
+    g.fillStyle = color; g.textAlign = 'left';
+    g.fillText(text, cx, 13);
+    cx -= 20;
+    g.strokeStyle = color; g.lineWidth = 2; g.setLineDash(dashed ? [4, 3] : []);
+    g.beginPath(); g.moveTo(cx, 9); g.lineTo(cx + 15, 9); g.stroke();
     g.setLineDash([]);
-    g.fillStyle = C.text;
-    g.fillText(label, cx + 16, y);
-    cx += 22 + g.measureText(label).width;
+    cx -= 14;
   }
 }
 
-export function createCharts(container, history, getState) {
-  const defs = [
-    { id: 'speed', title: 'ch.speed', unit: 'rpm' },
-    { id: 'torque', title: 'ch.torque', unit: 'N·m' },
-    { id: 'slip', title: 'ch.slip', unit: '%' },
-    { id: 'power', title: 'ch.power', unit: 'kW' },
-    { id: 'temp', title: 'ch.temp', unit: '°C' },
-    { id: 'ts', title: 'ch.ts', unit: 'N·m' },
-    { id: 'startup', title: 'ch.startup', unit: 'rpm' },
-  ];
-  const cards = {};
-  container.innerHTML = '';
-  for (const d of defs) {
-    const el = document.createElement('div');
-    el.className = 'chart-card';
-    el.innerHTML = `<div class="chart-title"><span data-i18n="${d.title}">${t(d.title)}</span></div><canvas></canvas>`;
-    container.appendChild(el);
-    cards[d.id] = el.querySelector('canvas');
-  }
+/** getState() → readout plus { type, loadPct, J2, fillSet, nSet }. */
+export function createCharts(canvas, history, getState) {
+  let current = 'ts';
 
   function timeChart(cv, keys, colors, labels, unit, opts = {}) {
     const { g, w, h } = setup(cv);
@@ -162,50 +173,62 @@ export function createCharts(container, history, getState) {
     for (const s of sers) for (let i = 0; i < s.length; i++) if (ts[i] >= x0) { ymax = Math.max(ymax, s[i]); ymin = Math.min(ymin, s[i]); }
     if (opts.fixedMax) ymax = Math.max(ymax, opts.fixedMax);
     ymax = niceMax(ymax * 1.08);
-    if (ymin < 0) ymin = -niceMax(-ymin * 1.08);
-    if (opts.y0 != null) ymin = opts.y0;
+    ymin = ymin < 0 && opts.y0 == null ? -niceMax(-ymin * 1.08) : 0;
     const { X, Y } = frame(g, w, h, { x0, x1, y0: ymin, y1: ymax, yUnit: unit, xLabel: `${t('time')} [s]` });
-    if (opts.refs) for (const [v, color, label] of opts.refs) {
-      if (v > ymax) continue;
+    for (const [v, color, text] of opts.refs || []) {
       line(g, X, Y, [x0, x1], [v, v], color, 1, [4, 4]);
-      g.fillStyle = color; g.textAlign = 'right'; g.font = '9px Inter, sans-serif';
-      g.fillText(label, X(x1) - 2, Y(v) - 3);
+      label(g, text, X(x0) + 4, Y(v) - 5, color);
     }
     g.save();
     g.beginPath(); g.rect(X(x0), 0, X(x1) - X(x0), h); g.clip();
-    sers.forEach((s, i) => line(g, X, Y, ts, s, colors[i], 1.7, opts.dashed?.[i] ? [4, 3] : null));
+    sers.forEach((s, i) => line(g, X, Y, ts, s, colors[i], 2, opts.dashed?.[i] ? [4, 3] : null));
     g.restore();
-    legend(g, labels.map((l, i) => [l, colors[i], opts.dashed?.[i]]), 46, 12);
+    if (labels.length > 1) legend(g, labels.map((l, i) => [l, colors[i], opts.dashed?.[i]]), w);
   }
 
+  // Same orientation as the catalogue (p. 13/8): slip 100 % on the left, 0 % on the right. The axis is stretched
+  // near 0 %, because the coupling normally works at about 2 %.
+  const slipPos = (s) => 1 - Math.sqrt(Math.min(100, Math.max(0, s)) / 100);
   function torqueSlip(cv) {
     const { g, w, h } = setup(cv);
     if (w < 10) return;
     const s = getState();
     const n1 = s.n1 > 100 ? s.n1 : MODEL.n_N;
     const fills = [0.55, 0.6, 0.65, 0.7, 0.75, 0.8];
-    let ymax = 1;
-    for (const f of [...fills, s.fill]) ymax = Math.max(ymax, torqueAtSlip(n1, 1, f));
+    let ymax = 1.2 * TN;
+    for (const f of [0.8, s.fillTotal]) ymax = Math.max(ymax, torqueAtSlip(MODEL.n_N, 1, f), torqueAtSlip(n1, 1, f));
     ymax = niceMax(ymax * 1.05);
-    const { X, Y } = frame(g, w, h, { x0: 0, x1: 100, y0: 0, y1: ymax, yUnit: 'N·m', xLabel: `${t('p.slip')} [%]`, xFmt: (v) => fmt(v, 0) });
-    const xs = [], N = 120;
-    for (let i = 0; i <= N; i++) xs.push(100 * Math.pow(i / N, 2));
-    for (const f of fills) line(g, X, Y, xs, xs.map((x) => torqueAtSlip(n1, x / 100, f)), 'rgba(120,150,190,0.28)', 1);
-    line(g, X, Y, xs, xs.map((x) => torqueAtSlip(n1, x / 100, s.fill)), C.in, 2);
-    // load line (constant-torque conveyor) and rated torque
-    line(g, X, Y, [0, 100], [s.Tload || 0, s.Tload || 0], C.load, 1, [4, 3]);
-    line(g, X, Y, [0, 100], [TN, TN], 'rgba(232,197,71,0.6)', 1, [2, 3]);
-    g.fillStyle = 'rgba(232,197,71,0.8)'; g.font = '9px Inter, sans-serif'; g.textAlign = 'right';
-    g.fillText(`T_N ≈ ${fmt(TN, 0)} N·m`, X(100) - 2, Y(TN) - 3);
-    // operating point + trace
+    const { X, Y, L } = frame(g, w, h, {
+      y0: 0, y1: ymax, yUnit: 'N·m', xLabel: `${t('p.slip')} [%]`, xMap: slipPos, xVals: [100, 50, 25, 10, 5, 2, 0],
+    });
+    const xs = [], N = 90;
+    for (let i = 0; i <= N; i++) xs.push(100 * (1 - i / N) ** 2);
+    const curve = (f) => xs.map((x) => torqueAtSlip(n1, x / 100, f));
+    for (const f of fills) line(g, X, Y, xs, curve(f), C.family, 1);
+    line(g, X, Y, [100, 0], [TN, TN], C.axis, 1, [2, 3]);
+    const labelTN = () => labelN(g, ` ${fmt(TN, 0)} N·m`, X(38), Y(TN) - 5, C.text);
+    const waiting = s.fillTotal - s.fill > 0.004;
+    if (waiting) line(g, X, Y, xs, curve(s.fillTotal), C.curve, 1.5, [5, 4]);
+    line(g, X, Y, xs, curve(s.fill), C.curve, 2.5);
+    const yF = Y(torqueAtSlip(n1, 1, s.fill));
+    label(g, `${fmt(s.fill * 100, 0)} %`, L + 5, yF - 6, C.curve, { weight: 600 });
+    if (waiting) {
+      const yT = Y(torqueAtSlip(n1, 1, s.fillTotal));
+      if (yF - yT > 18) label(g, `${fmt(s.fillTotal * 100, 0)} %, ${t('allOil')}`, L + 5, yT - 6, C.curve);
+    }
+    labelTN();
+    // trace of the last 10 s and the operating point
     const sl = history.series('slip'), tq = history.series('Tout');
     const k0 = Math.max(0, sl.length - 200);
-    line(g, X, Y, sl.slice(k0), tq.slice(k0), 'rgba(255,179,71,0.55)', 1.2);
+    line(g, X, Y, sl.slice(k0), tq.slice(k0), '#7dbcb1', 2);
     if (s.n1 > 1) {
+      const px = X(s.slip), py = Y(s.Tout);
       g.fillStyle = C.out;
-      g.beginPath(); g.arc(X(Math.max(0, s.slip)), Y(s.Tout), 4.5, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#f8fafb'; g.lineWidth = 2;
+      g.beginPath(); g.arc(px, py, 7, 0, Math.PI * 2); g.fill(); g.stroke();
+      const left = px < L + 70;
+      label(g, t('opPoint'), left ? px + 12 : px - 12, py + 18, C.out, { align: left ? 'left' : 'right', weight: 600 });
     }
-    legend(g, [[`FG ${fmt(s.fill * 100, 0)} %`, C.in], ['FG 55…80 %', 'rgba(120,150,190,0.6)'], [t('opPoint'), C.out]], 46, 12);
   }
 
   function startupChart(cv) {
@@ -217,22 +240,58 @@ export function createCharts(container, history, getState) {
     for (const p of pts) ymax = Math.max(ymax, p[1], p[2]);
     ymax = niceMax(ymax * 1.05);
     const { X, Y } = frame(g, w, h, { x0: 0, x1: tmax, y0: 0, y1: ymax, yUnit: 'rpm', xLabel: t('since'), xFmt: (v) => fmt(v, tmax < 10 ? 1 : 0) });
-    line(g, X, Y, pts.map((p) => p[0]), pts.map((p) => p[1]), C.in, 1.8);
-    line(g, X, Y, pts.map((p) => p[0]), pts.map((p) => p[2]), C.out, 1.8);
-    legend(g, [[`n₁ ${t('in')}`, C.in], [`n₂ ${t('out')}`, C.out]], 46, 12);
+    line(g, X, Y, pts.map((p) => p[0]), pts.map((p) => p[1]), C.in);
+    line(g, X, Y, pts.map((p) => p[0]), pts.map((p) => p[2]), C.out);
+    legend(g, [[t('in'), C.in], [t('out'), C.out]], w);
   }
 
-  function draw() {
-    if (container.offsetParent === null) return;
-    timeChart(cards.speed, ['n1', 'n2'], [C.in, C.out], [`n₁ ${t('in')}`, `n₂ ${t('out')}`], 'rpm', { ymin: 100 });
-    timeChart(cards.torque, ['Tin', 'Tout', 'Tload'], [C.in, C.out, C.load], [`T₁ ${t('in')}`, `T₂ ${t('out')}`, t('load2')], 'N·m', { dashed: [false, false, true], ymin: 50 });
-    timeChart(cards.slip, ['slip'], [C.slip], [`s = 100·(n₁−n₂)/n₁`], '%', { fixedMax: 5, y0: 0 });
-    timeChart(cards.power, ['Pin', 'Pout', 'Ploss'], [C.in, C.out, C.loss], [`P₁ ${t('in')}`, `P₂ ${t('out')}`, `P_V ${t('loss')}`], 'kW', { ymin: 5 });
-    timeChart(cards.temp, ['temp'], [C.temp], [t('ch.temp')], '°C', {
-      fixedMax: 150, y0: 0, refs: [[MODEL.plugTemp, C.plug, t('plug')], [85, C.cont, t('cont')]],
-    });
-    torqueSlip(cards.ts);
-    startupChart(cards.startup);
+  // Start-up of the three types under the current load; recalculated only when an input changes
+  let cmpKey = '', cmp = null;
+  function compareChart(cv) {
+    const { g, w, h } = setup(cv);
+    if (w < 10) return;
+    const s = getState();
+    const key = [s.loadPct, s.J2, s.fillSet, s.nSet].join('|');
+    if (key !== cmpKey) { cmpKey = key; cmp = compareStartups({ loadPct: s.loadPct, J2: s.J2, fill: s.fillSet, nSet: s.nSet }); }
+    let tmax = 5, ymax = 1.5;
+    for (const id of TYPE_IDS) { tmax = Math.max(tmax, cmp[id].t.at(-1)); ymax = Math.max(ymax, ...cmp[id].tq); }
+    tmax = niceMax(tmax); ymax = Math.ceil(ymax * 2.2) / 2;
+    const { X, Y } = frame(g, w, h, { x0: 0, x1: tmax, y0: 0, y1: ymax, yTicks: ymax * 2, yUnit: '', yDigits: 1, xLabel: t('since') });
+    line(g, X, Y, [0, tmax], [1, 1], C.axis, 1, [2, 3]);
+    labelN(g, ' = 1', X(0) + 6, 13, C.text);
+    const order = [...TYPE_IDS.filter((id) => id !== s.type), s.type];
+    for (const id of order) {
+      const c = cmp[id], on = id === s.type;
+      line(g, X, Y, c.t, c.tq, on ? C.curve : C.axis, on ? 3 : 1.75);
+    }
+    for (const id of order) {
+      const c = cmp[id], on = id === s.type;
+      let i = 0;
+      for (let j = 0; j < c.tq.length; j++) if (c.tq[j] > c.tq[i] + 1e-3) i = j;
+      if (id === 'FAD') i = Math.min(c.t.length - 1, Math.round(i + (c.tEnd ?? 20) * 3)); // flat curve: label its middle
+      label(g, c.tEnd == null ? `${id}, ${t('noStart')}` : `${id} ${fmt(c.tEnd, 0)} s`, X(c.t[i]), Y(c.tq[i]) - 8, on ? C.curve : C.text, { align: 'center', weight: on ? 600 : 500 });
+    }
   }
-  return { draw };
+
+  const drawers = {
+    ts: torqueSlip,
+    compare: compareChart,
+    startup: startupChart,
+    speed: (cv) => timeChart(cv, ['n1', 'n2'], [C.in, C.out], [t('in'), t('out')], 'rpm', { ymin: 100 }),
+    torque: (cv) => timeChart(cv, ['Tin', 'Tout', 'Tload'], [C.in, C.out, C.load], [t('in'), t('out'), t('load2')], 'N·m', { dashed: [false, false, true], ymin: 50 }),
+    slip: (cv) => timeChart(cv, ['slip'], [C.slip], [t('p.slip')], '%', { fixedMax: 5, y0: 0 }),
+    power: (cv) => timeChart(cv, ['Pin', 'Pout', 'Ploss'], [C.in, C.out, C.loss], [t('in'), t('out'), t('loss')], 'kW', { ymin: 5 }),
+    temp: (cv) => timeChart(cv, ['temp'], [C.temp], [t('p.temp')], '°C', { fixedMax: 150, y0: 0, refs: [[MODEL.plugTemp, C.plug, t('plug')], [85, C.cont, t('cont')]] }),
+  };
+  function draw() {
+    if (canvas.offsetParent !== null) drawers[current](canvas);
+  }
+  /** Explanation under the chart. */
+  function note() {
+    if (current === 'ts') { const s = getState(); return t(s.fillTotal - s.fill > 0.004 ? 'cn.tsDelay' : 'cn.ts'); }
+    if (current === 'compare') return t('cn.compare');
+    if (current === 'startup') return t('cn.startup');
+    return '';
+  }
+  return { draw, note, set: (id) => { if (drawers[id]) current = id; }, get current() { return current; } };
 }

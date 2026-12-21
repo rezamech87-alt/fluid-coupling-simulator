@@ -5,7 +5,8 @@ import { FLOOR_Y } from '../scene/stage.js';
 
 /**
  * Generic drivetrain context (all dimensions approximated, no manufacturer data):
- * IEC 225M-size TEFC motor → FAD coupling → bevel-helical gear unit (assumed i = 25) → belt-conveyor drive pulley.
+ * IEC 225M-size TEFC motor → fluid coupling → bevel-helical gear unit (assumed i = 25) → belt-conveyor drive pulley.
+ * The drawing dimensions suit the 299 mm FAD; `setCouplingLength` moves motor and gear side apart for longer types.
  * World units: metres. Coupling axis = X axis at y = 0; motor feet at y = −0.225 (shaft height 225 mm).
  */
 export const GEAR_RATIO = 25;
@@ -165,7 +166,6 @@ export function buildDrivetrain(Min) {
   for (const z of [0.21, -0.21]) gear.add(mesh(new THREE.TorusGeometry(0.035, 0.012, 10, 24, Math.PI).translate(gx + 0.2, 0.06, z), M.gearPaint));
   // pedestal
   gear.add(mesh(box(0.5, 0.06, 0.6, gx, -0.33, 0), M.frameSteel));
-  root.add(gear);
 
   // output shaft + drive pulley
   const pulleyGroup = new THREE.Group();
@@ -189,12 +189,13 @@ export function buildDrivetrain(Min) {
   pulley.add(mesh(mergeGeometries(grooves), M.rubber, { cast: false }));
   pulleyGroup.add(pulley);
   rot.pulley.push(pulley);
+  const outSide = new THREE.Group(); // everything after the coupling
   // pillow-block bearings
   for (const z of [pz - 0.56, pz + 0.56]) {
     pulleyGroup.add(mesh(new RoundedBoxGeometry(0.2, 0.16, 0.1, 2, 0.02).translate(0, 0, z), M.gearPaint));
     pulleyGroup.add(mesh(box(0.3, 0.03, 0.12, 0, -0.09, z), M.frameSteel));
   }
-  root.add(pulleyGroup);
+  outSide.add(gear, pulleyGroup);
 
   // ───────────── belt conveyor ─────────────
   const conv = new THREE.Group();
@@ -291,7 +292,8 @@ export function buildDrivetrain(Min) {
     oreData.push({ x: xStart + R() * (cx - 0.75 - xStart), z, s: 0.5 + R() * 0.9, rx: R() * 6, ry: R() * 6 });
   }
   conv.add(ore);
-  root.add(conv);
+  outSide.add(conv);
+  root.add(outSide);
 
   // ───────────── coupling guard (perforated, semi-transparent) ─────────────
   const guardMat = M.guard.clone();
@@ -326,5 +328,16 @@ export function buildDrivetrain(Min) {
     ore.instanceMatrix.needsUpdate = true;
   }
 
-  return { root, update, guard };
+  const shift = { motor: 0, out: 0, none: 0 };
+  function setCouplingLength(LG) {
+    const half = (LG - 299) / 2000;
+    shift.motor = -half; shift.out = half;
+    motor.position.x = -half;
+    outSide.position.x = half;
+    frame.scale.x = 1 + (2 * half) / 2.25;
+    guard.scale.x = 1 + (2 * half) / 0.5;
+    guard.position.x = -0.07 * (guard.scale.x - 1);
+  }
+
+  return { root, update, guard, shift, setCouplingLength };
 }

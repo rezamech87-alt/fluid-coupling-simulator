@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Independent educational 3D simulation of a hydrodynamic fluid coupling (FAD-type, inspired by Flender FLUDEX) — Three.js / WebGL",
+  "description": "Independent educational 3D simulation of a hydrodynamic fluid coupling (types FAD, FVD and FND, inspired by Flender FLUDEX) — Three.js / WebGL",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5174",
     "build": "vite build",
@@ -13,8 +13,8 @@
     "postinstall": "playwright install chromium"
   },
   "dependencies": {
-    "@fontsource/inter": "^5.3.2",
-    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
     "three": "^0.187.0"
   },
   "devDependencies": {

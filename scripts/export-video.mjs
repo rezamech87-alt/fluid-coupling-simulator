@@ -8,6 +8,7 @@
  *   npm run export:video -- --preset 4k --fps 60           # 3840×2160 (rendered at 2× device scale)
  *   npm run export:video -- --preset portrait --ui         # 1080×1920 with HUD/captions overlay
  *   npm run export:video -- --duration 60 --lang de --hw   # shorter cut, German captions, VideoToolbox
+ *   npm run export:video -- --type FVD                     # coupling type: FAD (default), FVD or FND
  *   npm run export:video -- --seconds 5                    # render only the first 5 s (quick test)
  */
 import { spawn } from 'node:child_process';
@@ -33,9 +34,11 @@ const duration = Number(opt('duration', 82));
 const maxSeconds = Number(opt('seconds', Infinity));
 const withUi = flag('ui');
 const lang = opt('lang', 'en');
+const type = opt('type', 'FAD').toUpperCase();
+if (!['FAD', 'FVD', 'FND'].includes(type)) { console.error(`Unknown type "${type}" (FAD | FVD | FND)`); process.exit(1); }
 const hw = flag('hw');
 const outW = preset.width * preset.scale, outH = preset.height * preset.scale;
-const out = path.resolve(ROOT, opt('out', `exports/fluid-coupling-${presetName}-${fps}fps${withUi ? '-ui' : ''}-${lang}.mp4`));
+const out = path.resolve(ROOT, opt('out', `exports/fluid-coupling-${type}-${presetName}-${fps}fps${withUi ? '-ui' : ''}-${lang}.mp4`));
 
 await fs.mkdir(path.dirname(out), { recursive: true });
 console.log(`Export ${outW}×${outH} @ ${fps} fps, ${duration} s, UI ${withUi ? 'on' : 'off'}, lang ${lang} → ${path.relative(ROOT, out)}`);
@@ -56,7 +59,7 @@ const ffDone = new Promise((res, rej) => ff.on('close', (c) => (c === 0 ? res() 
 const write = (buf) => new Promise((res) => (ff.stdin.write(buf) ? res() : ff.stdin.once('drain', res)));
 
 try {
-  await page.goto(`${url}?capture&lang=${lang}`, { waitUntil: 'networkidle' });
+  await page.goto(`${url}?capture&lang=${lang}&type=${type}`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__captureReady, null, { timeout: 60000 });
   console.log(`GPU: ${await gpuInfo(page)}`);
   await page.evaluate((o) => window.__capture.setup(o), { ui: withUi, duration, lang });
